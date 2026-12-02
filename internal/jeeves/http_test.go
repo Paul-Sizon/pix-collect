@@ -16,18 +16,18 @@ func TestHTTPClientRequestsAndErrors(t *testing.T) {
 			t.Errorf("auth header = %q", r.Header.Get("Authorization"))
 		}
 		switch {
-		case r.Method == "POST" && r.URL.Path == "/v1/pix-charges":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/pix-charges":
 			b, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(b, &gotBody)
-			w.WriteHeader(409)
+			w.WriteHeader(http.StatusConflict)
 			_, _ = io.WriteString(w, `{"message":"The externalId is already used by another charge.","statusCode":409,"errorData":{"chargeId":"abc"}}`)
-		case r.Method == "GET" && r.URL.Path == "/v1/pix-charges":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/pix-charges":
 			if r.URL.Query()["status"][1] != "under_review" || r.URL.Query().Get("pageSize") != "500" {
 				t.Errorf("query = %s", r.URL.RawQuery)
 			}
 			_, _ = io.WriteString(w, `{"rows":[{"id":"abc","status":"active","amount":150.75}],"count":1}`)
 		default:
-			w.WriteHeader(502)
+			w.WriteHeader(http.StatusBadGateway)
 			_, _ = io.WriteString(w, "bad gateway")
 		}
 	}))
@@ -53,7 +53,7 @@ func TestHTTPClientRequestsAndErrors(t *testing.T) {
 	}
 
 	_, err = c.Get(ctx, "x")
-	if e := AsAPIError(err); e == nil || e.StatusCode != 502 || !Retryable(err) {
+	if e := AsAPIError(err); e == nil || e.StatusCode != http.StatusBadGateway || !Retryable(err) {
 		t.Errorf("non-JSON 502 = %v", err)
 	}
 }

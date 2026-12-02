@@ -3,6 +3,7 @@ package jeeves
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -57,7 +58,7 @@ func TestDuplicateExternalIDIs409WithChargeID(t *testing.T) {
 	first, _ := m.Create(context.Background(), req("INV-1"))
 	_, err := m.Create(context.Background(), req("INV-1"))
 	apiErr := AsAPIError(err)
-	if apiErr == nil || apiErr.StatusCode != 409 || apiErr.ExistingChargeID() != first.ID {
+	if apiErr == nil || apiErr.StatusCode != http.StatusConflict || apiErr.ExistingChargeID() != first.ID {
 		t.Fatalf("err = %#v", err)
 	}
 	if apiErr.Message != "The externalId is already used by another charge." {
@@ -69,7 +70,7 @@ func TestValidation(t *testing.T) {
 	m := newTestMock(nil)
 	bad := req("X")
 	bad.Amount = 0
-	if e := AsAPIError(func() error { _, err := m.Create(context.Background(), bad); return err }()); e == nil || e.StatusCode != 400 {
+	if e := AsAPIError(func() error { _, err := m.Create(context.Background(), bad); return err }()); e == nil || e.StatusCode != http.StatusBadRequest {
 		t.Errorf("zero amount: %v", e)
 	}
 	bad = req("X")
@@ -96,7 +97,7 @@ func TestScriptsAndCancel(t *testing.T) {
 	if got.PaymentDetails == nil || got.PaymentDetails.PaidAmount != got.Amount || len(got.PaymentDetails.EndToEndID) != 32 {
 		t.Errorf("paymentDetails = %+v", got.PaymentDetails)
 	}
-	if _, err := m.Cancel(ctx, a.ID); AsAPIError(err) == nil || AsAPIError(err).StatusCode != 409 {
+	if _, err := m.Cancel(ctx, a.ID); AsAPIError(err) == nil || AsAPIError(err).StatusCode != http.StatusConflict {
 		t.Errorf("cancel on paid = %v", err)
 	}
 

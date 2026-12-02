@@ -1,10 +1,13 @@
 package invoice
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Paul-Sizon/pix-collect/internal/jeeves"
 )
 
 var today = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
@@ -14,7 +17,7 @@ func TestParseSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	res, err := Parse(f, today)
 	if err != nil {
 		t.Fatal(err)
@@ -88,5 +91,59 @@ func TestChargeRequest(t *testing.T) {
 	req := inv.ChargeRequest("INV-1-v2")
 	if req.ExternalID != "INV-1-v2" || req.Metadata["invoiceNumber"] != "INV-1" || req.Metadata["entity"] != "BR-SP" {
 		t.Errorf("request = %+v", req)
+	}
+}
+
+// FuzzParse: no input crashes the parser, and every row it accepts is safe
+// to send: a usable externalId, a checked document and a positive amount.
+func FuzzParse(f *testing.F) {
+	sample, err := os.ReadFile("../../testdata/invoices.csv")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(sample)
+	f.Add([]byte("invoice_number,payer_name,person_type,document_number,amount_brl\nA,B,natural,123.456.789-09,1\n"))
+	f.Add([]byte("\"unterminated"))
+	today := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		res, err := Parse(bytes.NewReader(data), today)
+		if err != nil {
+			return
+		}
+		for _, inv := range res.Valid {
+			if inv.Number == "" || len(inv.Number) > 64 || inv.Amount <= 0 {
+				t.Fatalf("accepted %+v", inv)
+			}
+			switch inv.PersonType {
+			case jeeves.PersonNatural:
+				if !ValidCPF(inv.Document) {
+					t.Fatalf("accepted CPF %q", inv.Document)
+				}
+			case jeeves.PersonLegal:
+				if !ValidCNPJ(inv.Document) {
+					t.Fatalf("accepted CNPJ %q", inv.Document)
+				}
+			default:
+				t.Fatalf("accepted person type %q", inv.PersonType)
+			}
+		}
+	})
+}
+
+func TestCheckDigits(t *testing.T) {
+	for doc, want := range map[string]bool{
+		"12345678909": true, "11144477735": true, "12345678900": false, "11111111111": false, "1234567890": false,
+		"11222333000181": true, "11222333000180": false, "00000000000000": false,
+	} {
+		got := ValidCPF(doc)
+		if len(doc) == 14 {
+			got = ValidCNPJ(doc)
+		}
+		if got != want {
+			t.Errorf("%s valid = %v, want %v", doc, got, want)
+		}
+	}
+	if ValidCPF("1234567890a") || ValidCNPJ("1122233300018a") {
+		t.Error("non-digit document accepted")
 	}
 }
