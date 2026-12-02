@@ -4,6 +4,8 @@ Turn an unpaid-invoice export into Pix charges, follow each charge until it's pa
 
 > **Unofficial.** Built from the public [Jeeves Pix Charges docs](https://tryjeeves.redocly.app/receivables/issuing-pix-charges) as a demo. Not a Jeeves product. Runs against a built-in mock by default, so no account is needed.
 
+![Landing page](docs/landing.jpg)
+
 ![Dashboard](docs/dashboard.jpg)
 
 ## Why this exists
@@ -20,7 +22,7 @@ And finance still needs the result back in their accounting system. This kit cov
 Needs Go 1.25+.
 
 ```sh
-go run ./cmd/web     # live dashboard at http://localhost:8080
+go run ./cmd/web     # overview at http://localhost:8080, live demo at /#demo
 go run ./cmd/demo    # the same story in the terminal, about 10 seconds
 go test ./...        # includes a golden-file test of the whole flow
 ```
