@@ -112,7 +112,7 @@ var accents = strings.NewReplacer(
 func ascii(s string) string {
 	s = accents.Replace(s)
 	return strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII {
+		if r < 0x20 || r > 0x7E { // printable ASCII only: the code is copied and pasted
 			return -1
 		}
 		return r
