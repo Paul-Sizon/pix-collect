@@ -44,7 +44,7 @@ type Setup struct {
 // JEEVES_KEY_FILE.
 func Build(o Options) (*Setup, error) {
 	p := Paths{Dir: o.Out}
-	if err := os.MkdirAll(p.Dir, 0o755); err != nil {
+	if err := os.MkdirAll(p.Dir, 0o700); err != nil {
 		return nil, err
 	}
 	st, err := store.Open(p.State())

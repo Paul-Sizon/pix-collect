@@ -82,7 +82,9 @@ func main() {
 	time.Sleep(50 * time.Millisecond) // let async publishes land
 	unsub()
 	<-done
-	s.Kit.Bus.Close()
+	if err := s.Kit.Bus.Close(); err != nil {
+		cli.Fatal(fmt.Errorf("close event log: %w", err))
+	}
 
 	rows, err := cli.WriteOutputs(s.Paths, s.Kit.Store.All())
 	if err != nil {

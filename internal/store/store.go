@@ -30,6 +30,8 @@ type Record struct {
 func (r Record) Status() jeeves.Status { return r.Charge.Status }
 
 // Store is a JSON file guarded by a mutex. Writes are atomic (temp + rename).
+// Records hold payer CPF/CNPJ numbers (personal data under the LGPD), so the
+// file is readable by its owner only.
 type Store struct {
 	path string
 	mu   sync.Mutex
@@ -43,7 +45,7 @@ func Open(path string) (*Store, error) {
 	if path == "" {
 		return s, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator's own output folder
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
@@ -109,11 +111,11 @@ func (s *Store) flushLocked() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, s.path)

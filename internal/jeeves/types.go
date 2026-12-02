@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/Paul-Sizon/pix-collect/internal/money"
 )
@@ -145,5 +146,5 @@ func Retryable(err error) bool {
 	if apiErr == nil {
 		return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 	}
-	return apiErr.StatusCode >= 500 || apiErr.StatusCode == 429
+	return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusTooManyRequests
 }

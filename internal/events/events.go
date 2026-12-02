@@ -92,10 +92,10 @@ func NewBus() *Bus {
 
 // WriteTo appends every event to a JSON-lines file.
 func (b *Bus) WriteTo(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // G304: path is the operator's own output folder
 	if err != nil {
 		return err
 	}
@@ -177,8 +177,8 @@ func (b *Bus) post(url string, secret []byte, e Event) {
 			lastErr = err
 			continue
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body) // drain so the connection is reused
+		_ = resp.Body.Close()
 		lastStatus, lastErr = resp.StatusCode, nil
 		if resp.StatusCode < 500 {
 			break

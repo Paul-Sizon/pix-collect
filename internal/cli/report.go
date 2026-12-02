@@ -85,7 +85,7 @@ func WriteOutputs(p Paths, recs []store.Record) ([]reconcile.Row, error) {
 		return nil, err
 	}
 	if err := reconcile.WriteCSV(f, rows); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	if err := f.Close(); err != nil {
@@ -95,8 +95,12 @@ func WriteOutputs(p Paths, recs []store.Record) ([]reconcile.Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer lf.Close()
-	return rows, reconcile.WriteEntityCSV(lf, reconcile.ByEntity(rows))
+	if err := reconcile.WriteEntityCSV(lf, reconcile.ByEntity(rows)); err != nil {
+		_ = lf.Close()
+		return nil, err
+	}
+	// A failed close can mean the data never reached the disk.
+	return rows, lf.Close()
 }
 
 func PrintRows(rows []reconcile.Row) {

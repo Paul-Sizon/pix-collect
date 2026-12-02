@@ -73,7 +73,7 @@ func main() {
 		cli.Fatal(err)
 	}
 	res, err := invoice.Parse(f, jeeves.Today(time.Now()))
-	f.Close()
+	_ = f.Close() // read-only
 	if err != nil {
 		cli.Fatal(err)
 	}
@@ -175,7 +175,9 @@ func main() {
 		}
 	}
 	fmt.Printf("\n  %s collected, %d of %d invoices need a human (flagged above)\n", cli.Bold(collected.Display()), flagged, len(rows))
-	bus.Close()
+	if err := bus.Close(); err != nil {
+		cli.Fatal(fmt.Errorf("close event log: %w", err))
+	}
 
 	fmt.Println()
 	fmt.Println(cli.Bold("Files"))

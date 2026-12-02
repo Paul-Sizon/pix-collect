@@ -176,12 +176,16 @@ func ByEntity(rows []Row) []EntityTotal {
 
 func WriteEntityCSV(w io.Writer, totals []EntityTotal) error {
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"entity", "invoices", "paid", "collected_brl", "open_brl", "lost_brl", "flagged"})
+	if err := cw.Write([]string{"entity", "invoices", "paid", "collected_brl", "open_brl", "lost_brl", "flagged"}); err != nil {
+		return err
+	}
 	for _, t := range totals {
-		_ = cw.Write([]string{
+		if err := cw.Write([]string{
 			t.Entity, fmt.Sprint(t.Invoices), fmt.Sprint(t.Paid), t.Collected.String(),
 			t.Open.String(), t.Lost.String(), fmt.Sprint(t.Flagged),
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	cw.Flush()
 	return cw.Error()

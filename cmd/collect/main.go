@@ -36,7 +36,7 @@ func main() {
 	if err != nil {
 		cli.Fatal(err)
 	}
-	defer s.Kit.Bus.Close()
+	defer func() { _ = s.Kit.Bus.Close() }()
 
 	if *reissue != "" {
 		var amt money.BRL
@@ -60,7 +60,7 @@ func main() {
 		cli.Fatal(err)
 	}
 	res, err := invoice.Parse(f, jeeves.Today(time.Now()))
-	f.Close()
+	_ = f.Close() // read-only
 	if err != nil {
 		cli.Fatal(err)
 	}
@@ -77,6 +77,7 @@ func main() {
 	}
 	fmt.Printf("\n%s next: go run ./cmd/poll\n", cli.Dim("state saved to "+s.Paths.State()+"."))
 	if failed > 0 {
-		os.Exit(1)
+		_ = s.Kit.Bus.Close() // flush the event log before exiting non-zero
+		os.Exit(1)            //nolint:gocritic // exitAfterDefer: closed by hand on the line above
 	}
 }

@@ -33,7 +33,7 @@ type Script struct {
 
 // LoadScripts reads a fixture file: {"INV-1": {"steps": [...]}, ...}.
 func LoadScripts(path string) (map[string]Script, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator's own -fixtures flag
 	if err != nil {
 		return nil, err
 	}
@@ -470,7 +470,7 @@ func (m *Mock) PersistTo(path string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.path = path
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator's own output folder
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -510,6 +510,10 @@ func (m *Mock) saveLocked() {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(m.path+".tmp", data, 0o644)
-	_ = os.Rename(m.path+".tmp", m.path)
+	// The mock stands in for a remote API, so a failed save is not the
+	// caller's error to handle; but never replace a good file with a
+	// half-written one.
+	if os.WriteFile(m.path+".tmp", data, 0o600) == nil {
+		_ = os.Rename(m.path+".tmp", m.path)
+	}
 }
