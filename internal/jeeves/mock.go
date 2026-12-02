@@ -71,6 +71,7 @@ type Mock struct {
 	order      []string
 	fails      map[string]int
 	seq        int
+	path       string // optional file the mock persists to, see PersistTo
 }
 
 type mockCharge struct {
@@ -137,6 +138,7 @@ func (m *Mock) Create(_ context.Context, req CreateRequest) (Charge, error) {
 		}
 		if sc := m.scripts[req.ExternalID]; m.fails[req.ExternalID] < sc.CreateFailures {
 			m.fails[req.ExternalID]++
+			m.saveLocked()
 			m.log("POST", path, 502, "Pix provider failed")
 			return Charge{}, &APIError{StatusCode: 502, Message: "The Pix provider failed to create the charge."}
 		}
@@ -191,6 +193,7 @@ func (m *Mock) Create(_ context.Context, req CreateRequest) (Charge, error) {
 	if req.ExternalID != "" {
 		m.byExternal[req.ExternalID] = id
 	}
+	m.saveLocked()
 	m.log("POST", path, 201, req.ExternalID)
 	return ch.Charge, nil
 }
@@ -244,6 +247,7 @@ func (m *Mock) Get(_ context.Context, id string) (Charge, error) {
 	}
 	if m.AutoAdvance {
 		m.advance(ch)
+		m.saveLocked()
 	}
 	m.log("GET", path, 200, string(ch.Status))
 	return ch.Charge, nil
@@ -270,6 +274,9 @@ func (m *Mock) List(_ context.Context, q ListQuery) (ListResult, error) {
 		}
 		rows = append(rows, ch.Charge)
 	}
+	if m.AutoAdvance {
+		m.saveLocked()
+	}
 	page, size := max(q.Page, 1), q.PageSize
 	if size <= 0 {
 		size = 20
@@ -295,6 +302,7 @@ func (m *Mock) Cancel(_ context.Context, id string) (Charge, error) {
 		return Charge{}, &APIError{StatusCode: 409, Message: "Only active charges can be canceled."}
 	}
 	m.set(ch, StatusCanceled, 0)
+	m.saveLocked()
 	m.log("POST", path, 200, "canceled")
 	return ch.Charge, nil
 }
@@ -354,6 +362,7 @@ func (m *Mock) Simulate(id string, s Status, paid money.BRL) (Charge, error) {
 	}
 	ch.cursor = len(ch.script.Steps) // a manual move overrides the script
 	m.set(ch, s, paid)
+	m.saveLocked()
 	return ch.Charge, nil
 }
 
@@ -422,4 +431,67 @@ func endToEndID(t time.Time) string {
 		tail.WriteByte(alphabet[int(c)%len(alphabet)])
 	}
 	return "E12345678" + t.Format("200601021504") + tail.String()
+}
+
+// mockFile is the on-disk form of a mock, so separate commands (collect,
+// then poll) can share one fake API between processes.
+type mockFile struct {
+	Charges []mockChargeFile `json:"charges"`
+	Fails   map[string]int   `json:"fails"`
+	Seq     int              `json:"seq"`
+}
+
+type mockChargeFile struct {
+	Charge Charge `json:"charge"`
+	Cursor int    `json:"cursor"`
+}
+
+// PersistTo loads path if it exists and saves the mock there after every
+// change.
+func (m *Mock) PersistTo(path string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.path = path
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var f mockFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for _, c := range f.Charges {
+		ch := &mockCharge{Charge: c.Charge, cursor: c.Cursor}
+		if c.Charge.ExternalID != nil {
+			ch.script = m.scripts[*c.Charge.ExternalID]
+			m.byExternal[*c.Charge.ExternalID] = c.Charge.ID
+		}
+		m.charges[c.Charge.ID] = ch
+		m.order = append(m.order, c.Charge.ID)
+	}
+	if f.Fails != nil {
+		m.fails = f.Fails
+	}
+	m.seq = f.Seq
+	return nil
+}
+
+func (m *Mock) saveLocked() {
+	if m.path == "" {
+		return
+	}
+	f := mockFile{Fails: m.fails, Seq: m.seq}
+	for _, id := range m.order {
+		c := m.charges[id]
+		f.Charges = append(f.Charges, mockChargeFile{Charge: c.Charge, Cursor: c.cursor})
+	}
+	data, err := json.Marshal(f)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(m.path+".tmp", data, 0o644)
+	_ = os.Rename(m.path+".tmp", m.path)
 }

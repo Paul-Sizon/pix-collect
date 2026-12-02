@@ -128,3 +128,25 @@ func TestListFiltersAndPages(t *testing.T) {
 		t.Errorf("by externalId = %+v", res.Rows)
 	}
 }
+
+func TestMockPersistsBetweenProcesses(t *testing.T) {
+	path := t.TempDir() + "/api.json"
+	scripts := map[string]Script{"A": {Steps: []Step{{Status: StatusActive}, {Status: StatusPaid}}}}
+	a := newTestMock(scripts)
+	if err := a.PersistTo(path); err != nil {
+		t.Fatal(err)
+	}
+	ch, _ := a.Create(context.Background(), req("A"))
+	_, _ = a.Get(context.Background(), ch.ID)
+
+	b := newTestMock(scripts)
+	if err := b.PersistTo(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Create(context.Background(), req("A")); AsAPIError(err) == nil {
+		t.Error("second process could create a duplicate")
+	}
+	if got, _ := b.Get(context.Background(), ch.ID); got.Status != StatusPaid {
+		t.Errorf("script did not resume: %s", got.Status)
+	}
+}
