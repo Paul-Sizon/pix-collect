@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/Paul-Sizon/pix-collect/internal/brcode"
 )
 
 func TestLoadSampleThenState(t *testing.T) {
@@ -42,5 +44,16 @@ func TestLoadSampleThenState(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != 200 || rec.Body.Len() < 1000 {
 		t.Errorf("index = %d, %d bytes", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestSampleQRIsAValidBRCode(t *testing.T) {
+	rec := httptest.NewRecorder()
+	handleSampleQR(rec, httptest.NewRequest(http.MethodGet, "/api/sample-qr", nil))
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("sample-qr = %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if p := rec.Header().Get("X-Pix-Payload"); !brcode.Valid(p) {
+		t.Errorf("payload %q fails its CRC", p)
 	}
 }

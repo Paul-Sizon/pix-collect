@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Paul-Sizon/pix-collect/internal/brcode"
 	"github.com/Paul-Sizon/pix-collect/internal/deliver"
 	"github.com/Paul-Sizon/pix-collect/internal/events"
 	"github.com/Paul-Sizon/pix-collect/internal/invoice"
@@ -76,7 +77,13 @@ func New(cfg Config) (*Server, error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, "static")
-	mux.Handle("GET /", http.FileServerFS(sub))
+	files := http.FileServerFS(sub)
+	// Embedded files carry no modification time, so ask browsers to
+	// revalidate instead of guessing how long to cache them.
+	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	}))
 	mux.HandleFunc("GET /api/state", s.handleState)
 	mux.HandleFunc("GET /api/stream", s.handleStream)
 	mux.HandleFunc("POST /api/load", s.handleLoad)
@@ -88,6 +95,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/invoices/{number}/reissue", s.handleReissue)
 	mux.HandleFunc("POST /api/forge", s.handleForge)
 	mux.HandleFunc("GET /api/qr/{number}", s.handleQR)
+	mux.HandleFunc("GET /api/sample-qr", handleSampleQR)
 	mux.HandleFunc("GET /api/files/{name}", s.handleFile)
 	mux.HandleFunc("POST /hooks", s.handleHook)
 	return mux
@@ -601,6 +609,28 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	_, _ = w.Write(img)
+}
+
+// handleSampleQR serves one fixed, scannable (but unpayable) Pix QR for the
+// landing page, so it has a real image before any CSV is loaded.
+func handleSampleQR(w http.ResponseWriter, r *http.Request) {
+	payload := brcode.Payload{
+		Key:          brcode.SampleKey,
+		Amount:       8000,
+		MerchantName: "PIX COLLECT DEMO",
+		MerchantCity: "SAO PAULO",
+		TxID:         "INV2042",
+	}.Encode()
+	b64, err := brcode.QRJPEGBase64(payload)
+	if err != nil {
+		httpErr(w, err, 500)
+		return
+	}
+	img, _ := base64.StdEncoding.DecodeString(b64)
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Pix-Payload", payload)
 	_, _ = w.Write(img)
 }
 
