@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -44,7 +45,7 @@ func newHarness(t *testing.T, statePath string, mock *jeeves.Mock) *harness {
 		mock.Deterministic = true
 	}
 	mock.OnCall = func(c jeeves.CallLog) {
-		if c.Method == "POST" && c.Path == "/v1/pix-charges" {
+		if c.Method == http.MethodPost && c.Path == "/v1/pix-charges" {
 			h.creates[c.Status]++
 		}
 	}
@@ -70,7 +71,7 @@ func newHarness(t *testing.T, statePath string, mock *jeeves.Mock) *harness {
 		MaxAttempts: 3,
 		Sleep:       func(context.Context, time.Duration) error { return nil },
 	}
-	t.Cleanup(func() { bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() })
 	return h
 }
 
@@ -80,7 +81,7 @@ func sampleInvoices(t *testing.T) []invoice.Invoice {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	res, err := invoice.Parse(f, jeeves.Today(now))
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func TestFullStoryMatchesGolden(t *testing.T) {
 	}
 	golden := "../../testdata/invoices.reconciled.csv"
 	if *update {
-		if err := os.WriteFile(golden, buf.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(golden, buf.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +225,7 @@ func TestEventsFireOncePerChange(t *testing.T) {
 	for range 8 {
 		h.kit.PollOnce(ctx, false)
 	}
-	h.kit.Bus.Close()
+	_ = h.kit.Bus.Close()
 	<-h.done
 
 	count := map[string]int{}

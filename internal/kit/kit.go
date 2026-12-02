@@ -6,6 +6,7 @@ package kit
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/Paul-Sizon/pix-collect/internal/deliver"
@@ -124,7 +125,7 @@ func (k *Kit) create(ctx context.Context, req jeeves.CreateRequest) (jeeves.Char
 			return ch, ActionCreated, attempt, nil
 		}
 		lastErr = err
-		if apiErr := jeeves.AsAPIError(err); apiErr != nil && apiErr.StatusCode == 409 {
+		if apiErr := jeeves.AsAPIError(err); apiErr != nil && apiErr.StatusCode == http.StatusConflict {
 			ch, err := k.existing(ctx, apiErr.ExistingChargeID(), req.ExternalID)
 			return ch, ActionRecovered, attempt, err
 		}
@@ -220,6 +221,12 @@ func (k *Kit) Reissue(ctx context.Context, invoiceNumber string, newAmount money
 			return Outcome{}, fmt.Errorf("cancel %s: %w", rec.Charge.ID, err)
 		}
 		rec.Charge = canceled
+		// Save the cancel before creating the replacement: if the create
+		// fails, the poller must not see the old charge as still active and
+		// report the cancel a second time.
+		if err := k.Store.Put(rec); err != nil {
+			return Outcome{}, err
+		}
 		k.publish(events.ChargeCanceled, rec, "canceled to reissue")
 	}
 
