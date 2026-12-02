@@ -1,0 +1,10 @@
+{
+  "INV-2041": { "steps": [{ "status": "active" }, { "status": "under_review" }, { "status": "paid" }] },
+  "INV-2042": { "steps": [{ "status": "paid" }] },
+  "INV-2043": { "createFailures": 1, "steps": [{ "status": "active" }, { "status": "paid" }] },
+  "INV-2044": { "steps": [{ "status": "active" }, { "status": "active" }, { "status": "expired" }] },
+  "INV-2045": { "steps": [{ "status": "active" }, { "status": "paid", "paidAmount": "2205.00" }] },
+  "INV-2046": { "steps": [] },
+  "INV-2046-v2": { "steps": [{ "status": "active" }, { "status": "paid" }] },
+  "INV-2049": { "steps": [{ "status": "under_review" }, { "status": "active" }, { "status": "paid" }] }
+}
