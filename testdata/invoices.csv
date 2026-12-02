@@ -1,0 +1,11 @@
+invoice_number,payer_name,person_type,document_number,amount_brl,due_date,days_payable_after_due,memo,notify_to,entity
+INV-2041,Acme Tintas Ltda,legal,11.222.333/0001-81,1840.00,2027-01-15,10,December paint supply,financeiro@acme-tintas.example,BR-SP
+INV-2042,Ana Costa,natural,123.456.789-09,80.00,2027-01-15,30,January lessons,+55 11 99999-0001,BR-SP
+INV-2043,Padaria Sol Nascente,legal,44555666000181,312.40,2027-01-20,5,Flour delivery #88,contas@solnascente.example,BR-RJ
+INV-2044,Bruno Lima,natural,98765432100,95.90,2027-01-10,0,Repair visit,+55 21 98888-0002,BR-RJ
+INV-2045,Café Montanha Ltda,legal,77888999000181,2250.00,2027-02-01,15,Q1 coffee contract,ap@cafemontanha.example,BR-RJ
+INV-2046,Oficina Rápida ME,legal,21098765000186,640.00,2027-01-25,10,Fleet maintenance,+55 11 97777-0003,BR-SP
+INV-2042,Ana Costa,natural,12345678909,80.00,2027-01-15,30,January lessons (exported twice),+55 11 99999-0001,BR-SP
+INV-2048,Rafael Souza,natural,12345678901,120.00,2027-01-15,0,Consulting,rafael@souza.example,BR-SP
+INV-2049,Luiza Prado,natural,13579246828,150.75,2027-01-12,7,Design sprint,luiza@prado.example,BR-SP
+INV-2050,Estúdio Norte,legal,11222333000181,99.999,2027-01-15,0,Photo session,contato@norte.example,BR-SP
