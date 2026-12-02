@@ -29,7 +29,8 @@ func main() {
 	var mu sync.Mutex
 	seen := map[string]bool{} // Idempotency-Key: retried deliveries are acknowledged once
 
-	http.HandleFunc("POST /hooks", func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /hooks", func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err != nil {
 			http.Error(w, "read error", http.StatusBadRequest)
@@ -62,5 +63,7 @@ func main() {
 	})
 
 	fmt.Printf("%s on http://%s/hooks %s\n", cli.Bold("Listening for kit events"), *addr, cli.Dim("(secret from PIXCOLLECT_HOOK_SECRET)"))
-	log.Fatal(http.ListenAndServe(*addr, nil))
+	if err := cli.Serve(*addr, mux); err != nil {
+		log.Fatal(err)
+	}
 }

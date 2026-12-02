@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -40,7 +41,21 @@ type Config struct {
 	OutDir     string
 	HookSecret string
 	Interval   time.Duration
+	Fast       bool // no pacing between steps (tests)
 }
+
+// maxUpload caps an uploaded invoice CSV.
+const maxUpload = 4 << 20
+
+// pace scales the demo's deliberate pauses. Tests set Fast to skip them.
+func (c Config) pace(d time.Duration) time.Duration {
+	if c.Fast {
+		return 0
+	}
+	return d
+}
+
+func (s *Server) hookURL() string { return "http://" + s.cfg.Addr + "/hooks" }
 
 type Server struct {
 	cfg Config
@@ -58,6 +73,7 @@ type Server struct {
 	deliveries map[string]deliver.Delivery
 	feed       []any // recent events, api calls and webhook receipts, for late joiners
 	stage      string
+	gen        int // bumped by reset; background work from an older session stops
 	autoplay   bool
 	polling    bool
 	pollStop   context.CancelFunc
@@ -110,8 +126,10 @@ func (s *Server) reset() {
 	defer s.mu.Unlock()
 
 	if s.bus != nil {
-		s.bus.Close()
+		_ = s.bus.Close()
 	}
+	s.gen++
+	s.polling, s.pollStop = false, nil
 	_ = os.RemoveAll(s.cfg.OutDir)
 
 	m := jeeves.NewMock(s.scripts)
@@ -121,7 +139,7 @@ func (s *Server) reset() {
 	}
 	bus := events.NewBus()
 	_ = bus.WriteTo(filepath.Join(s.cfg.OutDir, "events.jsonl"))
-	bus.PostTo("http://"+s.cfg.Addr+"/hooks", s.cfg.HookSecret)
+	bus.PostTo(s.hookURL(), s.cfg.HookSecret)
 	sub, _ := bus.Subscribe()
 	go func() {
 		for e := range sub {
@@ -155,6 +173,30 @@ func (s *Server) push(item map[string]any) {
 
 func (s *Server) changed() { s.hub.send(map[string]any{"kind": "state"}) }
 
+// session returns the current kit and mock. reset replaces both, so
+// handlers take them once, under the lock, instead of reading s.kit directly.
+func (s *Server) session() (*kit.Kit, *jeeves.Mock) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.kit, s.mock
+}
+
+// live reports whether gen is still the current session.
+func (s *Server) live(gen int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen == gen
+}
+
+// record looks an invoice up in the current session's store.
+func (s *Server) record(number string) (store.Record, bool) {
+	k, _ := s.session()
+	s.mu.Lock()
+	st := k.Store
+	s.mu.Unlock()
+	return st.Get(number)
+}
+
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 // ---- actions
@@ -162,20 +204,29 @@ func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 func (s *Server) handleLoad(w http.ResponseWriter, r *http.Request) {
 	var data []byte
 	source := "sample"
-	if file, hdr, err := r.FormFile("file"); err == nil {
-		defer file.Close()
-		data, err = io.ReadAll(io.LimitReader(file, 2<<20))
-		if err != nil {
-			httpErr(w, err, 400)
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	file, hdr, err := r.FormFile("file")
+	switch {
+	case err == nil:
+		defer func() { _ = file.Close() }()
+		if data, err = io.ReadAll(file); err != nil {
+			httpErr(w, err, http.StatusBadRequest)
 			return
 		}
 		source = hdr.Filename
-	} else {
-		data, err = os.ReadFile(s.cfg.SampleCSV)
-		if err != nil {
-			httpErr(w, err, 500)
+	case errors.Is(err, http.ErrMissingFile), errors.Is(err, http.ErrNotMultipart):
+		if data, err = os.ReadFile(s.cfg.SampleCSV); err != nil {
+			httpErr(w, err, http.StatusInternalServerError)
 			return
 		}
+	default:
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			httpErr(w, fmt.Errorf("CSV is larger than %d MiB", maxUpload>>20), http.StatusRequestEntityTooLarge)
+			return
+		}
+		httpErr(w, err, http.StatusBadRequest)
+		return
 	}
 	res, err := invoice.Parse(bytes.NewReader(data), jeeves.Today(time.Now()))
 	if err != nil {
@@ -199,19 +250,28 @@ func (s *Server) handleCollect(w http.ResponseWriter, _ *http.Request) {
 	}
 	s.stage = "collecting"
 	invs := append([]invoice.Invoice(nil), s.valid...)
+	k, gen := s.kit, s.gen
 	s.mu.Unlock()
 	s.changed()
 
 	go func() {
 		for _, inv := range invs {
 			s.op.Lock()
-			out := s.kit.Collect(context.Background(), []invoice.Invoice{inv})
+			if !s.live(gen) { // reset while collecting
+				s.op.Unlock()
+				return
+			}
+			out := k.Collect(context.Background(), []invoice.Invoice{inv})
 			s.op.Unlock()
 			s.remember(out)
 			s.changed()
-			time.Sleep(380 * time.Millisecond) // paced so the dashboard can show each step
+			time.Sleep(s.cfg.pace(380 * time.Millisecond)) // paced so the dashboard can show each step
 		}
 		s.mu.Lock()
+		if s.gen != gen {
+			s.mu.Unlock()
+			return
+		}
 		s.stage = "polling"
 		s.mu.Unlock()
 		s.changed()
@@ -243,13 +303,20 @@ func (s *Server) handleCrash(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	invs := append([]invoice.Invoice(nil), s.valid...)
+	k, gen := s.kit, s.gen
 	s.mu.Unlock()
 
 	go func() {
 		s.op.Lock()
-		old := s.kit.Store.All()
-		fresh, _ := store.Open("")
-		s.kit.Store = fresh
+		if !s.live(gen) {
+			s.op.Unlock()
+			return
+		}
+		old := k.Store.All()
+		fresh, _ := store.Open("") // in memory: cannot fail
+		s.mu.Lock()
+		k.Store = fresh // snapshot reads the store under s.mu
+		s.mu.Unlock()
 		recovered := 0
 		for _, inv := range invs {
 			// Reissued invoices live under a versioned externalId; the
@@ -258,7 +325,7 @@ func (s *Server) handleCrash(w http.ResponseWriter, _ *http.Request) {
 				_ = fresh.Put(*rec)
 				continue
 			}
-			out := s.kit.Collect(context.Background(), []invoice.Invoice{inv})
+			out := k.Collect(context.Background(), []invoice.Invoice{inv})
 			for _, o := range out {
 				if o.Action == kit.ActionRecovered {
 					recovered++
@@ -273,8 +340,12 @@ func (s *Server) handleCrash(w http.ResponseWriter, _ *http.Request) {
 			}
 			s.op.Unlock()
 			s.changed()
-			time.Sleep(160 * time.Millisecond)
+			time.Sleep(s.cfg.pace(160 * time.Millisecond))
 			s.op.Lock()
+			if !s.live(gen) {
+				s.op.Unlock()
+				return
+			}
 		}
 		s.op.Unlock()
 		s.hub.send(map[string]any{"kind": "toast", "tone": "good", "text": fmt.Sprintf("Local state wiped and rebuilt: %d charges recovered through 409, none created twice", recovered)})
@@ -301,7 +372,10 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAutoplay(w http.ResponseWriter, r *http.Request) {
 	var body struct{ On bool }
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpErr(w, err, http.StatusBadRequest)
+		return
+	}
 	s.mu.Lock()
 	s.autoplay = body.On
 	m := s.mock
@@ -322,11 +396,12 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err, 400)
 		return
 	}
-	rec, ok := s.kit.Store.Get(r.PathValue("number"))
+	rec, ok := s.record(r.PathValue("number"))
 	if !ok {
 		httpErr(w, fmt.Errorf("unknown invoice"), 404)
 		return
 	}
+	_, mock := s.session()
 	var status jeeves.Status
 	var paid money.BRL
 	switch body.Action {
@@ -345,7 +420,7 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.op.Lock()
-	_, err := s.mock.Simulate(rec.Charge.ID, status, paid)
+	_, err := mock.Simulate(rec.Charge.ID, status, paid)
 	s.op.Unlock()
 	if err != nil {
 		httpErr(w, err, 409)
@@ -372,8 +447,9 @@ func (s *Server) handleReissue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	k, _ := s.session()
 	s.op.Lock()
-	o, err := s.kit.Reissue(r.Context(), r.PathValue("number"), amt)
+	o, err := k.Reissue(r.Context(), r.PathValue("number"), amt)
 	s.op.Unlock()
 	if err != nil {
 		httpErr(w, err, 409)
@@ -387,24 +463,32 @@ func (s *Server) handleReissue(w http.ResponseWriter, r *http.Request) {
 
 // handleForge sends an event with a bad signature to our own receiver, to
 // show it gets rejected.
-func (s *Server) handleForge(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleForge(w http.ResponseWriter, r *http.Request) {
 	body := []byte(`{"id":"evt_forged","type":"pix.charge.paid","invoiceNumber":"INV-2046","status":"paid","amount":640.00}`)
-	req, _ := http.NewRequest(http.MethodPost, "http://"+s.cfg.Addr+"/hooks", bytes.NewReader(body))
-	ts := fmt.Sprint(time.Now().Unix())
-	req.Header.Set(events.SignatureHeader, "t="+ts+",v1="+events.Sign([]byte("not-the-secret"), ts, body))
-	resp, err := http.DefaultClient.Do(req)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, s.hookURL(), bytes.NewReader(body))
 	if err != nil {
-		httpErr(w, err, 502)
+		httpErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	resp.Body.Close()
+	ts := fmt.Sprint(time.Now().Unix())
+	req.Header.Set(events.SignatureHeader, "t="+ts+",v1="+events.Sign([]byte("not-the-secret"), ts, body))
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		httpErr(w, err, http.StatusBadGateway)
+		return
+	}
+	_ = resp.Body.Close()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleHook is the customer side: verify, then accept.
 func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	err := events.Verify([]byte(s.cfg.HookSecret), r.Header.Get(events.SignatureHeader), body, time.Now(), 5*time.Minute)
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	err = events.Verify([]byte(s.cfg.HookSecret), r.Header.Get(events.SignatureHeader), body, time.Now(), 5*time.Minute)
 	var e events.Event
 	_ = json.Unmarshal(body, &e)
 	item := map[string]any{"kind": "hook", "type": e.Type, "invoice": e.InvoiceNumber, "id": e.ID, "at": now(), "verified": err == nil}
@@ -431,18 +515,25 @@ func (s *Server) startPolling() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.polling, s.pollStop = true, cancel
 	interval := s.cfg.Interval
+	k, gen := s.kit, s.gen
 	s.mu.Unlock()
 	s.changed()
 
 	go func() {
+		defer cancel()
 		defer func() {
 			s.mu.Lock()
-			s.polling = false
-			if s.stage == "polling" {
-				s.stage = "done"
+			stale := s.gen != gen // a reset already cleared the flags
+			if !stale {
+				s.polling = false
+				if s.stage == "polling" {
+					s.stage = "done"
+				}
 			}
 			s.mu.Unlock()
-			s.changed()
+			if !stale {
+				s.changed()
+			}
 		}()
 		idle := 0
 		t := time.NewTicker(interval)
@@ -454,7 +545,7 @@ func (s *Server) startPolling() {
 			case <-t.C:
 			}
 			s.op.Lock()
-			st := s.kit.PollOnce(ctx, true)
+			st := k.PollOnce(ctx, true)
 			s.op.Unlock()
 			if st.Changed > 0 {
 				idle = 0
@@ -592,12 +683,13 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
-	rec, ok := s.kit.Store.Get(r.PathValue("number"))
+	rec, ok := s.record(r.PathValue("number"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	ch, ok := s.mock.Peek(rec.Charge.ID)
+	_, mock := s.session()
+	ch, ok := mock.Peek(rec.Charge.ID)
 	if !ok || ch.QRCodeImage == nil {
 		http.NotFound(w, r)
 		return
@@ -614,7 +706,7 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 
 // handleSampleQR serves one fixed, scannable (but unpayable) Pix QR for the
 // landing page, so it has a real image before any CSV is loaded.
-func handleSampleQR(w http.ResponseWriter, r *http.Request) {
+func handleSampleQR(w http.ResponseWriter, _ *http.Request) {
 	payload := brcode.Payload{
 		Key:          brcode.SampleKey,
 		Amount:       8000,
@@ -627,7 +719,11 @@ func handleSampleQR(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err, 500)
 		return
 	}
-	img, _ := base64.StdEncoding.DecodeString(b64)
+	img, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		httpErr(w, err, http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("X-Pix-Payload", payload)
@@ -637,19 +733,28 @@ func handleSampleQR(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	rows := s.snapshot().Rows
 	var buf bytes.Buffer
+	var err error
 	switch r.PathValue("name") {
 	case "invoices.reconciled.csv":
-		_ = reconcile.WriteCSV(&buf, rows)
+		err = reconcile.WriteCSV(&buf, rows)
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	case "ledger.by-entity.csv":
-		_ = reconcile.WriteEntityCSV(&buf, reconcile.ByEntity(rows))
+		err = reconcile.WriteEntityCSV(&buf, reconcile.ByEntity(rows))
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	case "events.jsonl":
-		data, _ := os.ReadFile(filepath.Join(s.cfg.OutDir, "events.jsonl"))
+		var data []byte
+		data, err = os.ReadFile(filepath.Join(s.cfg.OutDir, "events.jsonl"))
+		if errors.Is(err, os.ErrNotExist) {
+			err = nil // no events yet
+		}
 		buf.Write(data)
 		w.Header().Set("Content-Type", "application/x-ndjson")
 	default:
 		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		httpErr(w, err, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+r.PathValue("name")+`"`)
@@ -666,18 +771,24 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	ch, leave := s.hub.join()
 	defer leave()
-	fmt.Fprint(w, ": hello\n\n")
+	if _, err := fmt.Fprint(w, ": hello\n\n"); err != nil {
+		return
+	}
 	fl.Flush()
 	keepalive := time.NewTicker(20 * time.Second)
 	defer keepalive.Stop()
 	for {
+		var err error
 		select {
 		case <-r.Context().Done():
 			return
 		case <-keepalive.C:
-			fmt.Fprint(w, ": ping\n\n")
+			_, err = fmt.Fprint(w, ": ping\n\n")
 		case msg := <-ch:
-			fmt.Fprintf(w, "data: %s\n\n", msg)
+			_, err = fmt.Fprintf(w, "data: %s\n\n", msg)
+		}
+		if err != nil {
+			return // browser went away
 		}
 		fl.Flush()
 	}

@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"time"
 
@@ -35,5 +34,7 @@ func main() {
 		cli.Fatal(err)
 	}
 	fmt.Printf("%s http://%s %s\n", cli.Bold("pix-collect dashboard on"), *addr, cli.Dim("(mock API, sample data)"))
-	log.Fatal(http.ListenAndServe(*addr, srv.Handler()))
+	if err := cli.Serve(*addr, srv.Handler()); err != nil {
+		log.Fatal(err)
+	}
 }
