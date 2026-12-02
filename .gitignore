@@ -2,3 +2,4 @@ out/
 *.test
 .env
 certs/
+.DS_Store

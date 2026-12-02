@@ -24,7 +24,7 @@ Needs Go 1.25+.
 ```sh
 go run ./cmd/web     # overview at http://localhost:8080, live demo at /#demo
 go run ./cmd/demo    # the same story in the terminal, about 10 seconds
-go test ./...        # includes a golden-file test of the whole flow
+make check           # lint + every test under the race detector
 ```
 
 In the dashboard: load the sample export and create the charges. Open any invoice to see the WhatsApp or email message the payer got, then play the payer and the bank. Try **Lose local state** (nothing gets charged twice) and **Send a forged event** (the receiver rejects it).
@@ -62,6 +62,8 @@ Output lands in `out/`: `invoices.reconciled.csv`, `ledger.by-entity.csv`, `even
 
 Kit events are signed with HMAC-SHA256 over `timestamp.body`, and old timestamps are rejected. `cmd/receiver` shows the customer side.
 
+State, event log and payer messages hold CPF/CNPJ numbers and contact details (personal data under the LGPD), so the kit writes them owner-only (`0600`/`0700`). Amounts are integer centavos end to end; the parser rejects anything that isn't plain `123.45`.
+
 ## Files
 
 **In:** `invoice_number, payer_name, person_type, document_number, amount_brl, due_date, days_payable_after_due, memo, notify_to, entity`
@@ -73,7 +75,7 @@ These column names are a kit convention, not any ERP's official format. `reconci
 ## Against the real sandbox
 
 ```sh
-export JEEVES_ACCESS_TOKEN=…   # OAuth client-credentials token (scopes pix_charges:read, pix_charges:write)
+export JEEVES_ACCESS_TOKEN=…   # an already-issued OAuth client-credentials token (pix_charges:read, pix_charges:write); the kit doesn't fetch or refresh it
 export JEEVES_CERT_FILE=… JEEVES_KEY_FILE=…   # mTLS certificate from Jeeves support
 go run ./cmd/collect -live && go run ./cmd/poll -live
 ```
@@ -85,6 +87,21 @@ Same code path as the mock, behind one `Client` interface. Never commit credenti
 Boletos, a live ERP connection (the CSV is the integration surface), real WhatsApp/email sending, and Jeeves's own webhooks (they cover card transactions only).
 
 The go-live plan for a real customer is in [docs/go-live-plan.md](docs/go-live-plan.md): scoping questions, a checklist, and risks.
+
+## Tests
+
+```sh
+make check   # golangci-lint (config in .golangci.yml) and go test -race ./...
+make cover   # about 89% of statements in internal/
+make fuzz    # money parsing, BR Code encoding, CSV parsing, signature checks
+make vuln    # govulncheck
+```
+
+- **Whole flow:** a golden-file test runs the sample export through create, deliver, poll and reconcile, then compares the output with `testdata/invoices.reconciled.csv`. Regenerate it with `go test ./internal/kit -update`.
+- **Dashboard:** tests drive the dashboard over real HTTP. They load a file, collect, lose local state (all 7 charges come back through 409), reissue, verify webhook signatures, and reset while a run is still going.
+- **Bug fixes:** each bug fixed in review has a regression test that fails on the old code.
+
+`govulncheck` reports issues in old Go standard libraries. Build with a current patch release of Go.
 
 ## Layout
 
