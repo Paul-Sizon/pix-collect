@@ -32,6 +32,7 @@ type Delivery struct {
 }
 
 // Mock writes one folder per invoice under Dir: the message and qr.jpg.
+// Messages carry payer contact details, so files are owner-only.
 type Mock struct {
 	Dir     string
 	Company string // shown as the sender
@@ -52,7 +53,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 		return Delivery{}, fmt.Errorf("charge %s has no Pix code to deliver", ch.ID)
 	}
 	dir := filepath.Join(m.Dir, safeName(inv.Number))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Delivery{}, err
 	}
 
@@ -61,7 +62,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 		return Delivery{}, fmt.Errorf("decode qrCodeImage: %w", err)
 	}
 	qrPath := filepath.Join(dir, "qr.jpg")
-	if err := os.WriteFile(qrPath, img, 0o644); err != nil {
+	if err := os.WriteFile(qrPath, img, 0o600); err != nil {
 		return Delivery{}, err
 	}
 
@@ -70,10 +71,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 		company = "Your supplier"
 	}
 	d := Delivery{Channel: ChannelFor(inv.NotifyTo), To: inv.NotifyTo, QRPath: qrPath}
-	greeting := inv.PayerName // companies are greeted by name
-	if inv.PersonType == jeeves.PersonNatural {
-		greeting = strings.Fields(inv.PayerName + " ")[0]
-	}
+	greeting := greet(inv)
 	due := "upon receipt"
 	if ch.PayableUntil != "" {
 		due = "by " + ch.PayableUntil
@@ -86,7 +84,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 			greeting, company, inv.Number, ch.Amount.Display(), due, *ch.PixCopyPaste)
 		d.MessagePath = filepath.Join(dir, "whatsapp.txt")
 		header := fmt.Sprintf("[MOCK WHATSAPP, NOT SENT]\nTo: %s\nAttachment: qr.jpg\n\n", inv.NotifyTo)
-		err = os.WriteFile(d.MessagePath, []byte(header+d.Body+"\n"), 0o644)
+		err = os.WriteFile(d.MessagePath, []byte(header+d.Body+"\n"), 0o600)
 	default:
 		d.Body = fmt.Sprintf(
 			"Hello %s,\n\nInvoice %s for %s is ready, payable %s.\n\nPay instantly with Pix: scan the QR code attached, or copy this code into your bank app (Pix Copia e Cola):\n\n%s\n\nYou'll get a confirmation as soon as the payment lands.\n\n%s",
@@ -94,7 +92,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 		d.MessagePath = filepath.Join(dir, "email.eml")
 		eml := fmt.Sprintf("X-Mock: not sent\nTo: %s\nSubject: Invoice %s: pay %s with Pix\nContent-Type: text/plain; charset=utf-8\n\n%s\n",
 			inv.NotifyTo, inv.Number, ch.Amount.Display(), d.Body)
-		err = os.WriteFile(d.MessagePath, []byte(eml), 0o644)
+		err = os.WriteFile(d.MessagePath, []byte(eml), 0o600)
 	}
 	if err != nil {
 		return Delivery{}, err
@@ -102,12 +100,33 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 	return d, nil
 }
 
+// greet returns how the message addresses the payer: companies by their
+// full name, people by their first name.
+func greet(inv invoice.Invoice) string {
+	name := strings.TrimSpace(inv.PayerName)
+	if inv.PersonType == jeeves.PersonNatural {
+		if f := strings.Fields(name); len(f) > 0 {
+			return f[0]
+		}
+	}
+	if name == "" {
+		return "there"
+	}
+	return name
+}
+
+// safeName keeps an invoice number usable as one folder name: anything
+// outside [A-Za-z0-9._-] becomes "_", and dot-only names can't climb out.
 func safeName(s string) string {
-	return strings.Map(func(r rune) rune {
+	out := strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
 			return r
 		}
 		return '_'
 	}, s)
+	if strings.Trim(out, ".") == "" {
+		return "_" + out
+	}
+	return out
 }
