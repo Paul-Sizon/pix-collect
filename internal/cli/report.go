@@ -43,7 +43,11 @@ func PrintOutcome(o kit.Outcome) {
 		fmt.Printf("  %s %s %s %s\n", Dim("="), num, amt, Dim("already tracked locally, no API call ("+string(o.Charge.Status)+")"))
 	}
 	if o.Delivery != nil {
-		fmt.Printf("    %s %s\n", Dim("→ "+string(o.Delivery.Channel)+" to "+o.Delivery.To+":"), Dim(o.Delivery.MessagePath))
+		verb := "→ "
+		if o.Action == kit.ActionRecovered {
+			verb = "→ re-sent the same code by "
+		}
+		fmt.Printf("    %s %s\n", Dim(verb+string(o.Delivery.Channel)+" to "+o.Delivery.To+":"), Dim(o.Delivery.MessagePath))
 	}
 	if o.Err != nil {
 		fmt.Printf("    %s\n", Red(o.Err.Error()))
