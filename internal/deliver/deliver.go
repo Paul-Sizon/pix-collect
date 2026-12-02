@@ -70,7 +70,10 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 		company = "Your supplier"
 	}
 	d := Delivery{Channel: ChannelFor(inv.NotifyTo), To: inv.NotifyTo, QRPath: qrPath}
-	firstName := strings.Fields(inv.PayerName + " ")[0]
+	greeting := inv.PayerName // companies are greeted by name
+	if inv.PersonType == jeeves.PersonNatural {
+		greeting = strings.Fields(inv.PayerName + " ")[0]
+	}
 	due := "upon receipt"
 	if ch.PayableUntil != "" {
 		due = "by " + ch.PayableUntil
@@ -80,7 +83,7 @@ func (m Mock) Deliver(inv invoice.Invoice, ch jeeves.Charge) (Delivery, error) {
 	case WhatsApp:
 		d.Body = fmt.Sprintf(
 			"Hi %s! This is %s.\n\nInvoice %s: %s, payable %s.\n\nPay with Pix: scan the attached QR or paste this code in your bank app:\n\n%s\n\nThank you!",
-			firstName, company, inv.Number, ch.Amount.Display(), due, *ch.PixCopyPaste)
+			greeting, company, inv.Number, ch.Amount.Display(), due, *ch.PixCopyPaste)
 		d.MessagePath = filepath.Join(dir, "whatsapp.txt")
 		header := fmt.Sprintf("[MOCK WHATSAPP, NOT SENT]\nTo: %s\nAttachment: qr.jpg\n\n", inv.NotifyTo)
 		err = os.WriteFile(d.MessagePath, []byte(header+d.Body+"\n"), 0o644)
