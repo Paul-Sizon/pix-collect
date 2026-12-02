@@ -7,10 +7,227 @@
   <meta name="description" content="Unofficial demo: turn an invoice export into Pix charges, follow them until paid, and hand a reconciled file back to the ERP.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='6' width='20' height='20' rx='5' transform='rotate(45 16 16)' fill='%2314a394'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="landing.css">
 </head>
 <body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.5M14 20.5h.5M18 18h3v3h-3z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4a8.5 8.5 0 1 1 15.6-4.6z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 0 1 14.7-5.8L20.5 8.5M20.5 3.5v5h-5M20.5 12a8.5 8.5 0 0 1-14.7 5.8L3.5 15.5M3.5 20.5v-5h5"/></symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9 9.5V20M12.5 13.5h5M12.5 16.5h3"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11M12 15v2"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5M5 10v7.5M9.5 10v7.5M14.5 10v7.5M19 10v7.5M3 20.5h18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6.1 21h11.8a1.7 1.7 0 0 0 1.5-2.6L14 9.5V3M7 15.5h10"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20.5 20.5-4.8-4.8"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11.5L14.5 9l2 4.5H5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-pix" viewBox="0 0 24 24"><path d="M12 2.8 21.2 12 12 21.2 2.8 12z"/><path d="M8 12h8M12 8v8"/></symbol>
+  </svg>
+
+  <div class="view lp" id="landing">
+    <nav class="lp-nav">
+      <a class="brand" href="#">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="name">pix-collect</span>
+      </a>
+      <div class="lp-links">
+        <a href="#how">How it works</a>
+        <a href="#gaps">What it solves</a>
+        <a href="#rollout">Rollout</a>
+        <a class="btn small" href="#demo">Open demo <svg><use href="#i-arrow"/></svg></a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="dots" aria-hidden="true"></div>
+      <div class="glow" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <span class="badge beam rv"><span class="badge-dot"></span>Forward-deployed engineering · sample build</span>
+        <h1 class="rv" style="--d:1">
+          Turn unpaid invoices into
+          <span class="rotator" aria-label="Pix charges, paid invoices, ERP-ready rows">
+            <span class="on">Pix charges.</span>
+            <span>paid invoices.</span>
+            <span>ERP-ready rows.</span>
+          </span>
+        </h1>
+        <p class="lead rv" style="--d:2">What I'd ship a customer in week one: a Go kit on the Pix Charges API that creates, delivers, tracks and reconciles every charge.</p>
+        <div class="cta rv" style="--d:3">
+          <a class="btn shimmer" href="#demo"><svg><use href="#i-play"/></svg>Run the live demo</a>
+          <a class="btn ghost lg" href="#how">How it works <svg><use href="#i-down"/></svg></a>
+        </div>
+        <ul class="proof rv" style="--d:4">
+          <li><svg><use href="#i-check"/></svg>Go, tested</li>
+          <li><svg><use href="#i-check"/></svg>Real, scannable QR</li>
+          <li><svg><use href="#i-check"/></svg>Crash-safe</li>
+        </ul>
+      </div>
+
+      <div class="hero-art rv" style="--d:2" aria-label="A payer receives a Pix charge on WhatsApp and pays it">
+        <div class="lp-phone">
+          <div class="lp-phone-top">
+            <span class="av">PC</span>
+            <div><b>Pix Collect Demo</b><small>online</small></div>
+          </div>
+          <div class="lp-chat" id="chat">
+            <div class="lp-bubble" data-step="0">Hi Ana! Invoice <b>INV-2042</b> · R$ 80,00</div>
+            <div class="lp-bubble qr" data-step="1">
+              <img src="api/sample-qr" width="148" height="148" alt="Sample Pix QR code (scannable, points at an unpayable .invalid key)">
+              <span class="cc"><svg><use href="#i-pix"/></svg>Pix copia e cola</span>
+            </div>
+            <div class="lp-bubble me" data-step="2">Paid ✓</div>
+          </div>
+        </div>
+        <div class="float f1" data-step="3">
+          <span class="ico ok"><svg><use href="#i-bolt"/></svg></span>
+          <div><code>pix.charge.paid</code><small>signed · HMAC-SHA256</small></div>
+        </div>
+        <div class="float f2" data-step="4">
+          <span class="ico"><svg><use href="#i-ledger"/></svg></span>
+          <div><b>R$ 80,00 matched</b><small>end-to-end ID → ERP</small></div>
+        </div>
+      </div>
+    </header>
+
+    <section class="lp-sec" id="how">
+      <div class="sec-head rv">
+        <span class="eyebrow">How it works</span>
+        <h2>One file in. Every charge followed to the end.</h2>
+      </div>
+      <div class="beams rv" id="beams">
+        <svg class="beam-svg" aria-hidden="true"></svg>
+        <div class="node" data-n="csv"><span class="ni"><svg><use href="#i-file"/></svg></span><b>Invoice CSV</b><small>from the ERP</small></div>
+        <div class="node hub" data-n="hub"><span class="ni"><span class="logo"></span></span><b>pix-collect</b><small>validates · retries · polls</small></div>
+        <div class="col">
+          <div class="node" data-n="api"><span class="ni"><svg><use href="#i-bank"/></svg></span><b>Pix Charges API</b><small>create · poll</small></div>
+          <div class="node" data-n="payer"><span class="ni"><svg><use href="#i-chat"/></svg></span><b>Payer</b><small>WhatsApp · email</small></div>
+          <div class="node" data-n="erp"><span class="ni"><svg><use href="#i-ledger"/></svg></span><b>ERP file</b><small>reconciled CSV</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-sec" id="gaps">
+      <div class="sec-head rv">
+        <span class="eyebrow">What it solves</span>
+        <h2>The gaps a customer hits on day one.</h2>
+      </div>
+      <div class="bento" id="bento">
+        <article class="cell wide rv">
+          <span class="ci"><svg><use href="#i-bolt"/></svg></span>
+          <h3>No "paid" webhook yet</h3>
+          <p>Polls, then emits one signed event per change.</p>
+          <ol class="mini-feed" aria-hidden="true">
+            <li><code>pix.charge.created</code><span>INV-2041</span></li>
+            <li><code>pix.charge.under_review</code><span>INV-2049</span></li>
+            <li><code>pix.charge.paid</code><span>INV-2041</span></li>
+            <li><code>pix.charge.expired</code><span>INV-2044</span></li>
+            <li><code>pix.charge.reissued</code><span>INV-2046-v2</span></li>
+            <li><code>pix.charge.paid</code><span>INV-2046-v2</span></li>
+          </ol>
+        </article>
+        <article class="cell rv" style="--d:1">
+          <span class="ci"><svg><use href="#i-refresh"/></svg></span>
+          <h3>Crash mid-run</h3>
+          <p>Rerun the file. Duplicates come back as 409 and get adopted.</p>
+          <div class="big"><span class="tick" data-to="0">0</span><small>double charges</small></div>
+        </article>
+        <article class="cell rv" style="--d:2">
+          <span class="ci"><svg><use href="#i-chat"/></svg></span>
+          <h3>Delivery is DIY</h3>
+          <p>WhatsApp or email, with QR and copy-paste code.</p>
+        </article>
+        <article class="cell rv" style="--d:3">
+          <span class="ci"><svg><use href="#i-scan"/></svg></span>
+          <h3>Bad rows</h3>
+          <p>CPF/CNPJ check digits and amounts, before any API call.</p>
+        </article>
+        <article class="cell rv" style="--d:4">
+          <span class="ci"><svg><use href="#i-ledger"/></svg></span>
+          <h3>Finance needs the ERP</h3>
+          <p>Reconciled CSV with the bank's end-to-end ID.</p>
+        </article>
+        <article class="cell rv" style="--d:5">
+          <span class="ci"><svg><use href="#i-lock"/></svg></span>
+          <h3>Ready for sandbox</h3>
+          <p>mTLS client, same interface as the mock.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="stats rv" id="stats">
+      <div><b><span class="tick" data-to="24">0</span></b><small>Go tests, race-clean</small></div>
+      <div><b><span class="tick" data-to="6">0</span>/6</b><small>open charges recovered after wiping state</small></div>
+      <div><b><span class="tick" data-to="3">0</span></b><small>bad rows stopped before the API</small></div>
+      <div><b>~<span class="tick" data-to="11">0</span>s</b><small>full flow, end to end</small></div>
+    </section>
+
+    <section class="lp-sec">
+      <div class="sec-head rv">
+        <span class="eyebrow">The demo</span>
+        <h2>Play the payer. Break things. Watch it recover.</h2>
+      </div>
+      <div class="rv">
+      <a class="shot beam" href="#demo" id="shot" aria-label="Open the live demo">
+        <span class="chrome"><i></i><i></i><i></i><span>localhost:8080</span></span>
+        <img src="img/dashboard.jpg" width="1512" height="812" alt="pix-collect dashboard: pipeline, KPIs, invoices table, live event feed and the payer drawer">
+        <span class="shot-cta"><svg><use href="#i-play"/></svg>Open the live demo</span>
+      </a>
+      </div>
+    </section>
+
+    <div class="marquee rv" aria-label="Built with">
+      <div class="track-m">
+        <span><svg><use href="#i-code"/></svg>Go 1.25</span>
+        <span><svg><use href="#i-lock"/></svg>mTLS + OAuth</span>
+        <span><svg><use href="#i-qr"/></svg>EMV BR Code</span>
+        <span><svg><use href="#i-check"/></svg>CRC16-CCITT</span>
+        <span><svg><use href="#i-shield"/></svg>HMAC-SHA256</span>
+        <span><svg><use href="#i-refresh"/></svg>Idempotent externalId</span>
+        <span><svg><use href="#i-bolt"/></svg>Server-sent events</span>
+        <span><svg><use href="#i-scan"/></svg>CPF / CNPJ</span>
+        <span><svg><use href="#i-flask"/></svg>Golden-file tests</span>
+        <span><svg><use href="#i-ledger"/></svg>Integer cents</span>
+      </div>
+    </div>
+
+    <section class="lp-sec" id="rollout">
+      <div class="sec-head rv">
+        <span class="eyebrow">Rollout</span>
+        <h2>How I'd take it live with a customer.</h2>
+      </div>
+      <ol class="roll">
+        <li class="rv"><span class="ci"><svg><use href="#i-search"/></svg></span><b>Scope</b><p>Volumes, ERP export, payer channels.</p><small>Day 1</small></li>
+        <li class="rv" style="--d:1"><span class="ci"><svg><use href="#i-flask"/></svg></span><b>Pilot</b><p>Sandbox, one entity, real invoices.</p><small>Week 1</small></li>
+        <li class="rv" style="--d:2"><span class="ci"><svg><use href="#i-flag"/></svg></span><b>Go live</b><p>Checklist, alerts, daily recon.</p><small>Week 2–3</small></li>
+      </ol>
+    </section>
+
+    <section class="final rv">
+      <div class="dots" aria-hidden="true"></div>
+      <h2>See it run.</h2>
+      <p>Mock API, sample data, nothing to set up.</p>
+      <a class="btn shimmer" href="#demo"><svg><use href="#i-play"/></svg>Run the live demo</a>
+    </section>
+
+    <footer class="lp-foot">
+      <span>Built by Paul Sizon · <a href="https://github.com/Paul-Sizon" rel="noopener">GitHub</a></span>
+      <span>Unofficial. Built from the public Jeeves Pix Charges docs; not affiliated. QR codes point at a reserved <code>.invalid</code> key.</span>
+    </footer>
+  </div>
+
+  <div class="view" id="app" hidden>
   <header class="top">
     <div class="brand">
+      <a class="icon-btn back" href="#" aria-label="Back to overview" title="Overview"><svg><use href="#i-back"/></svg></a>
       <span class="logo" aria-hidden="true"></span>
       <span class="name">pix-collect</span>
       <span class="tag">Unofficial · built from public API docs · mock API, sample data</span>
@@ -78,12 +295,13 @@
             <input type="file" id="file" accept=".csv,text/csv" hidden>
           </div>
           <div class="why">
-            <h2>The gap this fills</h2>
-            <ol>
-              <li><b>Pix charges have no "paid" webhook yet.</b> The docs say to poll until a final status. The kit polls, and turns each change into a signed event your system can subscribe to.</li>
-              <li><b>The charge isn't delivered for you.</b> "Share it through your own channel: email, WhatsApp or your app." The kit sends the QR and copy-paste code.</li>
-              <li><b>Finance still needs it in the ERP.</b> The kit writes a reconciled file with the bank's end-to-end ID for every paid invoice.</li>
-            </ol>
+            <h2>What happens next</h2>
+            <ul class="why-list">
+              <li><span class="ci"><svg><use href="#i-scan"/></svg></span><div><b>Check</b><small>CPF/CNPJ, amounts, duplicates</small></div></li>
+              <li><span class="ci"><svg><use href="#i-qr"/></svg></span><div><b>Charge + send</b><small>Pix QR by WhatsApp or email</small></div></li>
+              <li><span class="ci"><svg><use href="#i-bolt"/></svg></span><div><b>Poll</b><small>signed event per status change</small></div></li>
+              <li><span class="ci"><svg><use href="#i-ledger"/></svg></span><div><b>Reconcile</b><small>CSV back to the ERP</small></div></li>
+            </ul>
           </div>
         </div>
 
@@ -105,7 +323,7 @@
         <div class="table-wrap" id="table-wrap" hidden>
           <div class="card-head">
             <h2>Invoices</h2>
-            <span class="muted small">Click a row to see what the payer received and to play the payer</span>
+            <span class="muted small">Click a row to play the payer</span>
           </div>
           <table class="invoices">
             <thead>
@@ -122,9 +340,9 @@
           <button role="tab" class="tab" data-feed="api">API calls <em id="n-api">0</em></button>
           <button role="tab" class="tab" data-feed="hook">Webhook receiver <em id="n-hook">0</em></button>
         </div>
-        <p class="feed-note" data-note="event">One event per status change. Kit-owned, not Jeeves events.</p>
-        <p class="feed-note" data-note="api" hidden>Every request the kit made to the (mock) Pix Charges API.</p>
-        <p class="feed-note" data-note="hook" hidden>A stand-in customer endpoint. Each delivery is checked: HMAC-SHA256 over timestamp and body. <button class="linkish" id="forge">Send a forged event</button></p>
+        <p class="feed-note" data-note="event">One signed event per status change.</p>
+        <p class="feed-note" data-note="api" hidden>Every call to the (mock) Pix API.</p>
+        <p class="feed-note" data-note="hook" hidden>Customer endpoint, HMAC-checked. <button class="linkish" id="forge">Send a forged event</button></p>
         <ol class="feed" id="feed"></ol>
       </aside>
     </div>
@@ -133,7 +351,7 @@
       <div class="card-head">
         <div>
           <h2>Reconciled file for the ERP</h2>
-          <span class="muted small">One row per invoice. Paid rows carry the bank's end-to-end ID. Anything that isn't a clean match is flagged.</span>
+          <span class="muted small">Paid rows carry the end-to-end ID. Anything off is flagged.</span>
         </div>
         <div class="downloads">
           <a class="btn ghost" href="api/files/invoices.reconciled.csv" download>invoices.reconciled.csv</a>
@@ -154,6 +372,7 @@
       Unofficial. Built from the public Jeeves Pix Charges docs as a demo; not a Jeeves product. The QR codes point at a reserved <code>.invalid</code> Pix key and can't be paid.
     </footer>
   </main>
+  </div>
 
   <div class="scrim" id="scrim" hidden></div>
   <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-labelledby="d-title">
@@ -170,6 +389,7 @@
   </aside>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="landing.js" type="module"></script>
   <script src="app.js" type="module"></script>
 </body>
 </html>
