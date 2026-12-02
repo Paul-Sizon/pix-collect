@@ -5,6 +5,7 @@ package money
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -12,39 +13,51 @@ import (
 // BRL is an amount in centavos.
 type BRL int64
 
-// Parse reads "150.75", "150.7" or "150" into cents. More than two decimal
-// places is an error, because the Pix API rejects them.
+// Parse reads "150.75", "150.7" or "150" into cents, with an optional
+// leading minus. Only ASCII digits are accepted around the dot, so "+5",
+// "--5" or "1.-5" are errors rather than surprising amounts. More than two
+// decimal places is an error, because the Pix API rejects them.
 func Parse(s string) (BRL, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, fmt.Errorf("empty amount")
 	}
+	in := s
 	neg := strings.HasPrefix(s, "-")
 	s = strings.TrimPrefix(s, "-")
 
 	whole, frac, hasDot := strings.Cut(s, ".")
-	if whole == "" || (hasDot && frac == "") {
-		return 0, fmt.Errorf("malformed amount %q", s)
+	if !digits(whole) || (hasDot && !digits(frac)) {
+		return 0, fmt.Errorf("malformed amount %q", in)
 	}
 	if len(frac) > 2 {
-		return 0, fmt.Errorf("amount %q has more than two decimal places", s)
+		return 0, fmt.Errorf("amount %q has more than two decimal places", in)
 	}
 	for len(frac) < 2 {
 		frac += "0"
 	}
 	w, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("malformed amount %q", s)
+	if err != nil || w > (math.MaxInt64-99)/100 {
+		return 0, fmt.Errorf("amount %q is out of range", in)
 	}
-	f, err := strconv.ParseInt(frac, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("malformed amount %q", s)
-	}
+	f, _ := strconv.ParseInt(frac, 10, 64) // two digits, checked above
 	v := BRL(w*100 + f)
 	if neg {
 		v = -v
 	}
 	return v, nil
+}
+
+func digits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // String formats as "150.75", the form both the API and the CSVs use.
