@@ -366,6 +366,24 @@ func (m *Mock) Simulate(id string, s Status, paid money.BRL) (Charge, error) {
 	return ch.Charge, nil
 }
 
+// SetAutoAdvance turns script playback on or off while the mock is in use.
+func (m *Mock) SetAutoAdvance(on bool) {
+	m.mu.Lock()
+	m.AutoAdvance = on
+	m.mu.Unlock()
+}
+
+// Peek returns a charge without advancing its script or logging a call.
+func (m *Mock) Peek(id string) (Charge, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ch, ok := m.charges[id]
+	if !ok {
+		return Charge{}, false
+	}
+	return ch.Charge, true
+}
+
 // Charges returns every mock charge, oldest first.
 func (m *Mock) Charges() []Charge {
 	m.mu.Lock()

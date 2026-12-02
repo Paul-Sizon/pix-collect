@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pix-collect · invoice to Pix, live</title>
+  <meta name="description" content="Unofficial demo: turn an invoice export into Pix charges, follow them until paid, and hand a reconciled file back to the ERP.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='6' width='20' height='20' rx='5' transform='rotate(45 16 16)' fill='%2314a394'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">pix-collect</span>
+      <span class="tag">Unofficial · built from public API docs · mock API, sample data</span>
+    </div>
+    <div class="controls">
+      <label class="switch" title="Play each charge's scripted timeline on every poll">
+        <input type="checkbox" id="autoplay" checked>
+        <span class="track"><span class="thumb"></span></span>
+        <span>Auto-play timelines</span>
+      </label>
+      <button class="btn ghost" id="crash" disabled title="Wipe local state and rerun: shows the 409 path">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 0 1 10.2-4.3M16 10a6 6 0 0 1-10.2 4.3M14 3v3h-3M6 17v-3h3"/></svg>
+        Lose local state
+      </button>
+      <button class="btn ghost" id="reset">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="pipeline" id="pipeline" aria-label="Progress">
+      <div class="stage" data-stage="load">
+        <span class="dot"></span>
+        <div><b>Invoice export</b><small data-k="rows">waiting for a CSV</small></div>
+      </div>
+      <div class="link"><i></i></div>
+      <div class="stage" data-stage="charges">
+        <span class="dot"></span>
+        <div><b>Pix charges</b><small data-k="charges">POST /v1/pix-charges</small></div>
+      </div>
+      <div class="link"><i></i></div>
+      <div class="stage" data-stage="delivered">
+        <span class="dot"></span>
+        <div><b>Sent to payers</b><small data-k="delivered">email or WhatsApp</small></div>
+      </div>
+      <div class="link"><i></i></div>
+      <div class="stage" data-stage="polling">
+        <span class="dot"><span class="ping"></span></span>
+        <div><b>Polling</b><small data-k="polling">no Pix webhook yet</small></div>
+      </div>
+      <div class="link"><i></i></div>
+      <div class="stage" data-stage="reconciled">
+        <span class="dot"></span>
+        <div><b>ERP file</b><small data-k="reconciled">reconciled CSV</small></div>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="kpi"><span>Invoiced</span><b data-money="invoiced">R$ 0,00</b></div>
+      <div class="kpi accent">
+        <span>Collected</span><b data-money="collected">R$ 0,00</b>
+        <div class="bar"><i id="collected-bar"></i></div>
+      </div>
+      <div class="kpi"><span>Still open</span><b data-money="open">R$ 0,00</b></div>
+      <div class="kpi warn"><span>Needs a human</span><b data-count="attention">0</b></div>
+    </section>
+
+    <div class="grid">
+      <section class="card main-card">
+        <!-- Empty state -->
+        <div class="empty" id="empty">
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload an invoice CSV">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <b>Drop an unpaid-invoice CSV</b>
+            <span>or <button class="linkish" id="use-sample">use the sample export</button></span>
+            <input type="file" id="file" accept=".csv,text/csv" hidden>
+          </div>
+          <div class="why">
+            <h2>The gap this fills</h2>
+            <ol>
+              <li><b>Pix charges have no "paid" webhook yet.</b> The docs say to poll until a final status. The kit polls, and turns each change into a signed event your system can subscribe to.</li>
+              <li><b>The charge isn't delivered for you.</b> "Share it through your own channel: email, WhatsApp or your app." The kit sends the QR and copy-paste code.</li>
+              <li><b>Finance still needs it in the ERP.</b> The kit writes a reconciled file with the bank's end-to-end ID for every paid invoice.</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Validation -->
+        <div class="ready" id="ready" hidden>
+          <div class="ready-head">
+            <div>
+              <h2><span id="valid-count">0</span> invoices ready</h2>
+              <p class="muted" id="source"></p>
+            </div>
+            <button class="btn primary" id="collect">
+              Create <span id="collect-count">0</span> Pix charges
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10m-4-4 4 4-4 4"/></svg>
+            </button>
+          </div>
+          <div class="rejected" id="rejected"></div>
+        </div>
+
+        <div class="table-wrap" id="table-wrap" hidden>
+          <div class="card-head">
+            <h2>Invoices</h2>
+            <span class="muted small">Click a row to see what the payer received and to play the payer</span>
+          </div>
+          <table class="invoices">
+            <thead>
+              <tr><th>Invoice</th><th>Payer</th><th class="num">Amount</th><th>Charge</th><th>Progress</th><th></th></tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="card feed-card">
+        <div class="tabs" role="tablist">
+          <button role="tab" class="tab on" data-feed="event">Kit events <em id="n-event">0</em></button>
+          <button role="tab" class="tab" data-feed="api">API calls <em id="n-api">0</em></button>
+          <button role="tab" class="tab" data-feed="hook">Webhook receiver <em id="n-hook">0</em></button>
+        </div>
+        <p class="feed-note" data-note="event">One event per status change. Kit-owned, not Jeeves events.</p>
+        <p class="feed-note" data-note="api" hidden>Every request the kit made to the (mock) Pix Charges API.</p>
+        <p class="feed-note" data-note="hook" hidden>A stand-in customer endpoint. Each delivery is checked: HMAC-SHA256 over timestamp and body. <button class="linkish" id="forge">Send a forged event</button></p>
+        <ol class="feed" id="feed"></ol>
+      </aside>
+    </div>
+
+    <section class="card recon" id="recon" hidden>
+      <div class="card-head">
+        <div>
+          <h2>Reconciled file for the ERP</h2>
+          <span class="muted small">One row per invoice. Paid rows carry the bank's end-to-end ID. Anything that isn't a clean match is flagged.</span>
+        </div>
+        <div class="downloads">
+          <a class="btn ghost" href="api/files/invoices.reconciled.csv" download>invoices.reconciled.csv</a>
+          <a class="btn ghost" href="api/files/ledger.by-entity.csv" download>ledger.by-entity.csv</a>
+          <a class="btn ghost" href="api/files/events.jsonl" download>events.jsonl</a>
+        </div>
+      </div>
+      <div class="ledger" id="ledger"></div>
+      <div class="scroll-x">
+        <table class="recon-table">
+          <thead><tr><th>invoice_number</th><th>external_id</th><th class="num">invoice</th><th class="num">paid</th><th>result</th><th>end_to_end_id / notes</th></tr></thead>
+          <tbody id="recon-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="foot">
+      Unofficial. Built from the public Jeeves Pix Charges docs as a demo; not a Jeeves product. The QR codes point at a reserved <code>.invalid</code> Pix key and can't be paid.
+    </footer>
+  </main>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-labelledby="d-title">
+    <header class="d-head">
+      <div>
+        <p class="muted small" id="d-sub"></p>
+        <h2 id="d-title"></h2>
+      </div>
+      <button class="icon-btn" id="d-close" aria-label="Close">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+      </button>
+    </header>
+    <div class="d-body" id="d-body"></div>
+  </aside>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
