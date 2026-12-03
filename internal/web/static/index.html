@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pix-collect · invoice to Pix, live</title>
   <meta name="description" content="Unofficial demo: turn an invoice export into Pix charges, follow them until paid, and hand a reconciled file back to the ERP.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='6' width='20' height='20' rx='5' transform='rotate(45 16 16)' fill='%2314a394'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0b'/%3E%3Cg fill='none' stroke='%23c9b06e' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M32 4 L37 11.1 L44.6 6.9 L46 15.4 L54.7 14.9 L52.3 23.2 L60.3 26.5 L54.5 33 L60.3 39.5 L52.3 42.8 L54.7 51.1 L46 50.6 L44.6 59.1 L37 54.9 L32 62 L27 54.9 L19.4 59.1 L18 50.6 L9.3 51.1 L11.7 42.8 L3.7 39.5 L9.5 33 L3.7 26.5 L11.7 23.2 L9.3 14.9 L18 15.4 L19.4 6.9 L27 11.1Z'/%3E%3Cpath d='M32 15 L44.5 24 L42 41 L32 52 L22 41 L19.5 24 Z'/%3E%3Cpath d='M22 28 L28.5 31 M42 28 L35.5 31 M26 34.5 h3 M35 34.5 h3'/%3E%3Cpath d='M28.5 40 L35.5 40 L32 44 Z'/%3E%3Cpath d='M32 44 V47.5 M28 49 L32 47.5 L36 49'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="landing.css">
 </head>
@@ -30,13 +30,14 @@
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11.5L14.5 9l2 4.5H5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-lion" viewBox="0 0 64 64"><path d="M32 4 L37 11.1 L44.6 6.9 L46 15.4 L54.7 14.9 L52.3 23.2 L60.3 26.5 L54.5 33 L60.3 39.5 L52.3 42.8 L54.7 51.1 L46 50.6 L44.6 59.1 L37 54.9 L32 62 L27 54.9 L19.4 59.1 L18 50.6 L9.3 51.1 L11.7 42.8 L3.7 39.5 L9.5 33 L3.7 26.5 L11.7 23.2 L9.3 14.9 L18 15.4 L19.4 6.9 L27 11.1Z"/><path d="M32 15 L44.5 24 L42 41 L32 52 L22 41 L19.5 24 Z"/><path d="M22 28 L28.5 31 M42 28 L35.5 31 M26 34.5 h3 M35 34.5 h3"/><path d="M28.5 40 L35.5 40 L32 44 Z"/><path d="M32 44 V47.5 M28 49 L32 47.5 L36 49"/></symbol>
     <symbol id="i-pix" viewBox="0 0 24 24"><path d="M12 2.8 21.2 12 12 21.2 2.8 12z"/><path d="M8 12h8M12 8v8"/></symbol>
   </svg>
 
   <div class="view lp" id="landing">
     <nav class="lp-nav">
       <a class="brand" href="#">
-        <span class="logo" aria-hidden="true"></span>
+        <svg class="logo" aria-hidden="true"><use href="#i-lion"/></svg>
         <span class="name">pix-collect</span>
       </a>
       <div class="lp-links">
@@ -50,8 +51,9 @@
     <header class="hero">
       <div class="dots" aria-hidden="true"></div>
       <div class="glow" aria-hidden="true"></div>
+      <svg class="watermark" aria-hidden="true"><use href="#i-lion"/></svg>
       <div class="hero-copy">
-        <span class="badge beam rv"><span class="badge-dot"></span>Forward-deployed engineering · sample build</span>
+        <span class="badge beam rv"><span class="badge-dot"></span>Runs on a mock Jeeves Pix API · unofficial sample build</span>
         <h1 class="rv" style="--d:1">
           Turn unpaid invoices into
           <span class="rotator" aria-label="Pix charges, paid invoices, ERP-ready rows">
@@ -60,12 +62,13 @@
             <span>ERP-ready rows.</span>
           </span>
         </h1>
-        <p class="lead rv" style="--d:2">What I'd ship a customer in week one: a Go kit on the Pix Charges API that creates, delivers, tracks and reconciles every charge.</p>
+        <p class="lead rv" style="--d:2">What I'd ship a Jeeves customer in week one: a Go kit on the Pix Charges API that creates, delivers, tracks and reconciles every charge. Here it runs against a faithful mock of that API, built from the public docs.</p>
         <div class="cta rv" style="--d:3">
           <a class="btn shimmer" href="#demo"><svg><use href="#i-play"/></svg>Run the live demo</a>
           <a class="btn ghost lg" href="#how">How it works <svg><use href="#i-down"/></svg></a>
         </div>
         <ul class="proof rv" style="--d:4">
+          <li><svg><use href="#i-check"/></svg>Mock Jeeves API, no account needed</li>
           <li><svg><use href="#i-check"/></svg>Go, tested</li>
           <li><svg><use href="#i-check"/></svg>Real, scannable QR</li>
           <li><svg><use href="#i-check"/></svg>Crash-safe</li>
@@ -106,9 +109,9 @@
       <div class="beams rv" id="beams">
         <svg class="beam-svg" aria-hidden="true"></svg>
         <div class="node" data-n="csv"><span class="ni"><svg><use href="#i-file"/></svg></span><b>Invoice CSV</b><small>from the ERP</small></div>
-        <div class="node hub" data-n="hub"><span class="ni"><span class="logo"></span></span><b>pix-collect</b><small>validates · retries · polls</small></div>
+        <div class="node hub" data-n="hub"><span class="ni"><svg class="logo" aria-hidden="true"><use href="#i-lion"/></svg></span><b>pix-collect</b><small>validates · retries · polls</small></div>
         <div class="col">
-          <div class="node" data-n="api"><span class="ni"><svg><use href="#i-bank"/></svg></span><b>Pix Charges API</b><small>create · poll</small></div>
+          <div class="node" data-n="api"><span class="ni"><svg><use href="#i-bank"/></svg></span><b>Jeeves Pix API</b><small>mock · create · poll</small></div>
           <div class="node" data-n="payer"><span class="ni"><svg><use href="#i-chat"/></svg></span><b>Payer</b><small>WhatsApp · email</small></div>
           <div class="node" data-n="erp"><span class="ni"><svg><use href="#i-ledger"/></svg></span><b>ERP file</b><small>reconciled CSV</small></div>
         </div>
@@ -178,7 +181,7 @@
       <div class="rv">
       <a class="shot beam" href="#demo" id="shot" aria-label="Open the live demo">
         <span class="chrome"><i></i><i></i><i></i><span>localhost:8080</span></span>
-        <img src="img/dashboard.jpg" width="1512" height="812" alt="pix-collect dashboard: pipeline, KPIs, invoices table, live event feed and the payer drawer">
+        <img src="img/dashboard.jpg" width="1456" height="835" alt="pix-collect dashboard: pipeline, KPIs, invoices table, live event feed and the payer drawer">
         <span class="shot-cta"><svg><use href="#i-play"/></svg>Open the live demo</span>
       </a>
       </div>
@@ -186,6 +189,7 @@
 
     <div class="marquee rv" aria-label="Built with">
       <div class="track-m">
+        <span><svg><use href="#i-lion"/></svg>Mock Jeeves Pix API</span>
         <span><svg><use href="#i-code"/></svg>Go 1.25</span>
         <span><svg><use href="#i-lock"/></svg>mTLS + OAuth</span>
         <span><svg><use href="#i-qr"/></svg>EMV BR Code</span>
@@ -214,7 +218,7 @@
     <section class="final rv">
       <div class="dots" aria-hidden="true"></div>
       <h2>See it run.</h2>
-      <p>Mock API, sample data, nothing to set up.</p>
+      <p>Mock Jeeves Pix API, sample data, nothing to set up.</p>
       <a class="btn shimmer" href="#demo"><svg><use href="#i-play"/></svg>Run the live demo</a>
     </section>
 
@@ -228,9 +232,9 @@
   <header class="top">
     <div class="brand">
       <a class="icon-btn back" href="#" aria-label="Back to overview" title="Overview"><svg><use href="#i-back"/></svg></a>
-      <span class="logo" aria-hidden="true"></span>
+      <svg class="logo" aria-hidden="true"><use href="#i-lion"/></svg>
       <span class="name">pix-collect</span>
-      <span class="tag">Unofficial · built from public API docs · mock API, sample data</span>
+      <span class="tag">Unofficial · mock Jeeves Pix Charges API · sample data</span>
     </div>
     <div class="controls">
       <label class="switch" title="Play each charge's scripted timeline on every poll">
@@ -255,7 +259,7 @@
       <div class="link"><i></i></div>
       <div class="stage" data-stage="charges">
         <span class="dot"></span>
-        <div><b>Pix charges</b><small data-k="charges">POST /v1/pix-charges</small></div>
+        <div><b>Pix charges</b><small data-k="charges">mock Jeeves API</small></div>
       </div>
       <div class="link"><i></i></div>
       <div class="stage" data-stage="delivered">
@@ -341,7 +345,7 @@
           <button role="tab" class="tab" data-feed="hook">Webhook receiver <em id="n-hook">0</em></button>
         </div>
         <p class="feed-note" data-note="event">One signed event per status change.</p>
-        <p class="feed-note" data-note="api" hidden>Every call to the (mock) Pix API.</p>
+        <p class="feed-note" data-note="api" hidden>Every call to the mock Jeeves Pix Charges API.</p>
         <p class="feed-note" data-note="hook" hidden>Customer endpoint, HMAC-checked. <button class="linkish" id="forge">Send a forged event</button></p>
         <ol class="feed" id="feed"></ol>
       </aside>

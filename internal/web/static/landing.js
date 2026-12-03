@@ -131,10 +131,10 @@ function drawBeams() {
   svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
   svg.innerHTML = `<defs>
     <linearGradient id="bg-f" gradientUnits="userSpaceOnUse" x1="0" x2="${box.width}" y1="0" y2="0">
-      <stop offset="0" stop-color="#2cc2b1" stop-opacity="0"/><stop offset=".35" stop-color="#2cc2b1"/><stop offset=".7" stop-color="#7cb7ff"/><stop offset="1" stop-color="#7cb7ff" stop-opacity=".2"/>
+      <stop offset="0" stop-color="#c9b06e" stop-opacity="0"/><stop offset=".35" stop-color="#c9b06e"/><stop offset=".7" stop-color="#f1e2b0"/><stop offset="1" stop-color="#f1e2b0" stop-opacity=".2"/>
     </linearGradient>
     <linearGradient id="bg-r" gradientUnits="userSpaceOnUse" x1="${box.width}" x2="0" y1="0" y2="0">
-      <stop offset="0" stop-color="#f3b14f" stop-opacity="0"/><stop offset=".5" stop-color="#f3b14f"/><stop offset="1" stop-color="#2cc2b1" stop-opacity=".3"/>
+      <stop offset="0" stop-color="#8fa3b8" stop-opacity="0"/><stop offset=".5" stop-color="#b8c6d4"/><stop offset="1" stop-color="#c9b06e" stop-opacity=".3"/>
     </linearGradient></defs>`;
   for (const [from, to, delay] of links) {
     const a = center(from), b = center(to);

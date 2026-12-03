@@ -73,7 +73,7 @@
 .rotator { display: inline-grid; vertical-align: top; }
 .rotator > span {
   grid-area: 1 / 1; white-space: nowrap;
-  background: linear-gradient(100deg, var(--accent) 10%, #6fb6ff 55%, var(--accent) 90%);
+  background: linear-gradient(100deg, var(--accent) 10%, var(--gold-hi) 50%, var(--accent) 90%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: sheen 6s linear infinite;
   opacity: 0; transform: translateY(0.35em); filter: blur(8px);
@@ -88,18 +88,18 @@
 .btn.lg { height: 46px; padding: 0 20px; border-radius: 12px; font-size: 15px; }
 .btn.shimmer {
   position: relative; overflow: hidden; height: 46px; padding: 0 22px; border-radius: 12px; font-size: 15px;
-  background: var(--ink); color: var(--bg); border-color: transparent;
-  box-shadow: 0 8px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 650;
+  box-shadow: 0 8px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25);
 }
 .btn.shimmer svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 .btn.shimmer::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--accent) 55%, white) 50%, transparent 65%);
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.7) 50%, transparent 65%);
   opacity: 0.55; transform: translateX(-120%); animation: shimmer 3.2s var(--ease-in-out) infinite;
 }
 @keyframes shimmer { 0%, 35% { transform: translateX(-120%); } 75%, 100% { transform: translateX(120%); } }
 @media (hover: hover) and (pointer: fine) {
-  .btn.shimmer:hover { background: var(--ink); }
+  .btn.shimmer:hover { background: var(--accent); }
   .btn.ghost.lg:hover svg { transform: translateY(2px); }
 }
 .btn.ghost.lg svg { transition: transform 200ms var(--ease-out); }
@@ -113,12 +113,19 @@
 .beam { isolation: isolate; }
 .beam::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: conic-gradient(from var(--beam), transparent 0 72%, color-mix(in srgb, var(--accent) 80%, transparent) 86%, #8fd3ff 93%, transparent 100%);
+  background: conic-gradient(from var(--beam), transparent 0 72%, color-mix(in srgb, var(--accent) 80%, transparent) 86%, var(--gold-hi) 93%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
   animation: beam 5s linear infinite;
 }
 @keyframes beam { to { --beam: 360deg; } }
+
+/* original geometric lion mark, faint, behind the hero */
+.watermark {
+  position: absolute; z-index: 0; right: -6%; top: 50%; width: min(620px, 70vw); height: auto; aspect-ratio: 1;
+  transform: translateY(-50%) rotate(-8deg); color: var(--accent); opacity: 0.07; stroke-width: 0.6; pointer-events: none;
+}
+@media (max-width: 920px) { .watermark { right: -30%; opacity: 0.05; } }
 
 /* ---------- hero art: phone + floating cards */
 .hero-art { position: relative; justify-self: center; width: min(100%, 380px); padding: 24px 0; z-index: 1; }
@@ -134,7 +141,7 @@
 }
 .lp-phone-top b { display: block; font-size: 13px; }
 .lp-phone-top small { font-size: 11px; color: #8696a0; }
-.av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; }
+.av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }
 .lp-chat {
   display: flex; flex-direction: column; gap: 8px; min-height: 360px; padding: 14px 12px 18px; border-radius: 0 0 30px 30px;
   background: #0b141a; background-image: radial-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px); background-size: 14px 14px;
@@ -201,7 +208,7 @@
 .node small { font-size: 12px; color: var(--ink-3); }
 .node.hub .ni { width: 78px; height: 78px; border-radius: 22px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   box-shadow: 0 0 0 6px var(--accent-soft), 0 18px 40px -16px color-mix(in srgb, var(--accent) 70%, transparent); }
-.node.hub .logo { width: 22px; height: 22px; border-radius: 6px; }
+.node.hub .logo { width: 40px; height: 40px; stroke-width: 2.4; }
 @media (hover: hover) and (pointer: fine) { .node:hover { transform: translateY(-3px); } }
 @media (max-width: 720px) {
   .beams { grid-template-columns: 1fr; justify-items: center; gap: 30px; }
@@ -289,6 +296,7 @@
   border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font-size: 13px; font-weight: 550;
 }
 .track-m svg { color: var(--accent); }
+.track-m svg use[href="#i-lion"] { stroke-width: 3; }
 @keyframes marquee { to { transform: translateX(calc(-50% - 6px)); } }
 
 /* rollout */

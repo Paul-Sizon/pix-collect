@@ -1,14 +1,14 @@
 :root {
-  --bg: #f6f6f3;
+  --bg: #f6f5f1;
   --panel: #ffffff;
-  --ink: #16181d;
+  --ink: #121212;
   --ink-2: #4b5059;
   --ink-3: #8a8f98;
-  --line: #e7e6e1;
-  --line-2: #f0efeb;
-  --accent: #14a394;
-  --accent-ink: #0b7a6f;
-  --accent-soft: #e3f5f2;
+  --line: #e6e3da;
+  --line-2: #f1efe9;
+  --accent: #a88b45;
+  --accent-ink: #7c6530;
+  --accent-soft: #f4eddb;
   --blue: #3264d6;
   --blue-soft: #e8eefc;
   --amber: #b7791f;
@@ -23,22 +23,24 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --gold-hi: #e9d9a6;
+  --on-accent: #fff;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1012;
-    --panel: #17181b;
-    --ink: #ececea;
-    --ink-2: #b3b5ba;
-    --ink-3: #7b7f88;
-    --line: #26282d;
-    --line-2: #1e2023;
-    --accent: #2cc2b1;
-    --accent-ink: #5fdccd;
-    --accent-soft: #10302c;
+    --bg: #0a0a0a;
+    --panel: #131313;
+    --ink: #f4f1e8;
+    --ink-2: #bdb8ab;
+    --ink-3: #85817a;
+    --line: #262522;
+    --line-2: #1b1a18;
+    --accent: #c9b06e;
+    --accent-ink: #dcc68a;
+    --accent-soft: #29230f;
     --blue: #7c9df0;
     --blue-soft: #1a2440;
     --amber: #e3b25a;
@@ -47,8 +49,9 @@
     --green-soft: #12301f;
     --red: #f08a83;
     --red-soft: #3a1714;
-    --gray-soft: #24262a;
+    --gray-soft: #22211e;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    --on-accent: #0a0a0a;
     color-scheme: dark;
   }
 }
@@ -59,7 +62,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 14px/1.45 Satoshi, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
 }
@@ -81,10 +84,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.logo {
-  width: 14px; height: 14px; border-radius: 4px; background: var(--accent);
-  transform: rotate(45deg); box-shadow: 0 0 0 4px var(--accent-soft);
-}
+.logo { width: 22px; height: 22px; color: var(--accent); stroke-width: 2.6; flex: none; }
 .name { font-weight: 650; letter-spacing: -0.02em; font-size: 15px; }
 .tag { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .controls { display: flex; align-items: center; gap: 8px; }
