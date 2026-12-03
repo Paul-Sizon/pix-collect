@@ -92,7 +92,9 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/state", (*session).handleState)
 	api("GET /api/stream", (*session).handleStream)
 	api("POST /api/load", (*session).handleLoad)
-	api("POST /api/collect", (*session).handleCollect)
+	// Not /api/collect: ad blockers drop any URL ending in /collect
+	// (the Google Analytics endpoint), which broke the demo for their users.
+	api("POST /api/charges", (*session).handleCollect)
 	api("POST /api/crash", (*session).handleCrash)
 	api("POST /api/reset", (*session).handleReset)
 	api("POST /api/autoplay", (*session).handleAutoplay)

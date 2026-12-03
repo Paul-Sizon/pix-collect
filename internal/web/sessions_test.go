@@ -32,13 +32,13 @@ func TestVisitorsDoNotShareState(t *testing.T) {
 	}
 
 	expect(t, a.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
-	expect(t, a.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, a.post("/api/charges", ""), http.StatusAccepted)
 	a.until("a's charges", func(st stateView) bool { return st.Counts["charges"] == 7 })
 
 	if st := b.state(); st.Stage != "load" || len(st.Rows) != 0 || len(st.Feed) != 0 {
 		t.Errorf("b sees a's work: stage %s, %d charges, %d feed items", st.Stage, len(st.Rows), len(st.Feed))
 	}
-	expect(t, b.post("/api/collect", ""), http.StatusConflict) // b has nothing loaded
+	expect(t, b.post("/api/charges", ""), http.StatusConflict) // b has nothing loaded
 
 	// b resetting must not touch a.
 	expect(t, b.post("/api/reset", ""), http.StatusOK)
@@ -98,7 +98,7 @@ func TestForgedSessionCookieGetsANewSession(t *testing.T) {
 func TestIdleSessionsExpire(t *testing.T) {
 	l := start(t)
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
 	l.until("files written", func(st stateView) bool { return st.Counts["delivered"] > 0 })
 	dir := l.sess.cfg.OutDir
 	if _, err := os.Stat(dir); err != nil {

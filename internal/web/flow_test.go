@@ -186,12 +186,12 @@ func expect(t *testing.T, resp *http.Response, code int) {
 
 func TestFullFlowOverHTTP(t *testing.T) {
 	l := start(t)
-	expect(t, l.post("/api/collect", ""), http.StatusConflict) // nothing loaded yet
+	expect(t, l.post("/api/charges", ""), http.StatusConflict) // nothing loaded yet
 	expect(t, l.post("/api/crash", ""), http.StatusConflict)
 
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
-	expect(t, l.post("/api/collect", ""), http.StatusConflict) // already running
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusConflict) // already running
 
 	st := l.until("all charges final but INV-2046", func(st stateView) bool {
 		return st.Stage == "done" || (st.Counts["charges"] == 7 && st.Counts["still_open"] == 1 && st.Counts["under_review"] == 0)
@@ -240,7 +240,7 @@ func TestLosingLocalStateRecoversEveryCharge(t *testing.T) {
 	l := start(t)
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
 	expect(t, l.post("/api/autoplay", `{"On":false}`), http.StatusNoContent)
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
 	before := l.until("collected", func(st stateView) bool { return st.Stage == "polling" || st.Stage == "done" })
 	ids := map[string]string{}
 	for _, iv := range before.Invoices {
@@ -263,7 +263,7 @@ func TestLosingLocalStateRecoversEveryCharge(t *testing.T) {
 func TestReissueOverHTTP(t *testing.T) {
 	l := start(t)
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
 	l.until("INV-2046 active", func(st stateView) bool { return status(st, "INV-2046") == jeeves.StatusActive })
 
 	for _, bad := range []string{`{"amount":"abc"}`, `{"amount":"-5"}`, `{"amount":"0"}`, `not json`} {
@@ -343,7 +343,7 @@ func TestBadRequests(t *testing.T) {
 	l := start(t)
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
 	expect(t, l.post("/api/invoices/INV-2041/simulate", `{"action":"pay"}`), http.StatusNotFound) // no charge yet
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
 	l.until("INV-2046 charged", func(st stateView) bool { return status(st, "INV-2046") != "" })
 
 	expect(t, l.post("/api/invoices/INV-2046/simulate", `{"action":"refund"}`), http.StatusBadRequest)
@@ -364,7 +364,7 @@ func TestResetDuringCollectStartsClean(t *testing.T) {
 	}
 	l := startWith(t, false)
 	expect(t, l.do(http.MethodPost, "/api/load", nil, ""), http.StatusOK)
-	expect(t, l.post("/api/collect", ""), http.StatusAccepted)
+	expect(t, l.post("/api/charges", ""), http.StatusAccepted)
 	time.Sleep(50 * time.Millisecond) // the first charge is being created
 	expect(t, l.post("/api/reset", ""), http.StatusOK)
 

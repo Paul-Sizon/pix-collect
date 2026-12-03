@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 	"time"
 
@@ -56,5 +57,26 @@ func TestSampleQRIsAValidBRCode(t *testing.T) {
 	}
 	if p := rec.Header().Get("X-Pix-Payload"); !brcode.Valid(p) {
 		t.Errorf("payload %q fails its CRC", p)
+	}
+}
+
+// Regression: ad blockers (EasyPrivacy, uBlock) dropped POST /api/collect
+// because it looks like an analytics endpoint, so "Create Pix charges" did
+// nothing for anyone running one. Keep every path the page calls clear of
+// the words those lists match on.
+func TestAPIPathsAvoidAdBlockerFilters(t *testing.T) {
+	js, err := static.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := regexp.MustCompile(`api/[A-Za-z0-9/_.${}-]*`).FindAllString(string(js), -1)
+	if len(paths) < 5 {
+		t.Fatalf("found only %v", paths)
+	}
+	blocked := regexp.MustCompile(`(?i)(^|/)(collect|track|tracking|analytics|beacon|pixel|ads?|telemetry|metrics|log)(/|$)`)
+	for _, p := range paths {
+		if blocked.MatchString(p) {
+			t.Errorf("%s looks like a tracker to ad blockers", p)
+		}
 	}
 }

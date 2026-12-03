@@ -487,7 +487,7 @@ drop.addEventListener("drop", (e) => e.dataTransfer.files[0] && load(e.dataTrans
 $("#collect").addEventListener("click", async (e) => {
   const b = e.currentTarget; // null once the handler awaits
   b.disabled = true;
-  try { await post("api/collect"); } catch (err) { toast(err.message, "bad"); }
+  try { await post("api/charges"); } catch (err) { toast(err.message, "bad"); }
   b.disabled = false;
 });
 $("#crash").addEventListener("click", async () => {
