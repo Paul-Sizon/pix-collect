@@ -2,7 +2,7 @@
 
 Turn an unpaid-invoice export into Pix charges, follow each charge until it's paid, and give finance a reconciled file to import into their ERP.
 
-> **Unofficial.** Built from the public [Jeeves Pix Charges docs](https://tryjeeves.redocly.app/receivables/issuing-pix-charges) as a demo. Not a Jeeves product. Runs against a built-in mock by default, so no account is needed.
+> **Unofficial.** Built from the public [Jeeves Pix Charges docs](https://tryjeeves.redocly.app/receivables/issuing-pix-charges) as a demo. Not a Jeeves product. Runs against a built-in mock by default, so no account is needed. The mock follows the documented Pix Charges endpoints, statuses and errors. The black-and-gold look nods to Jeeves; the lion mark is original, not their logo.
 
 ![Landing page](docs/landing.jpg)
 
