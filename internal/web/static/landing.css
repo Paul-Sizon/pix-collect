@@ -321,7 +321,11 @@
 .final > *:not(.dots) { position: relative; }
 .final h2 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -0.035em; }
 .final p { color: var(--ink-2); margin: 10px 0 26px; font-size: 16px; }
-.final .btn { margin-inline: auto; }
+.final-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.final .btn { margin-inline: 0; }
+.final .btn.ghost svg, .lp-links .gh svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lp-links a.gh { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 720px) { .lp-links a.gh { font-size: 0; gap: 0; } .lp-links .gh svg { width: 18px; height: 18px; } }
 
 .lp-foot {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; padding-top: 36px; padding-bottom: 40px;
