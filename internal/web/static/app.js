@@ -130,7 +130,7 @@ function renderPipeline(s) {
   const small = (k, txt) => { $(`[data-k="${k}"]`).textContent = txt; };
   if (s.stage !== "load") small("rows", `${total} valid · ${s.rejected.length} rejected`);
   else small("rows", "waiting for a CSV");
-  small("charges", charges ? `${charges} of ${total} created` : "POST /v1/pix-charges");
+  small("charges", charges ? `${charges} of ${total} created` : "mock Jeeves API");
   small("delivered", delivered ? `${delivered} sent (mock)` : "email or WhatsApp");
   small("polling", s.polling ? `${open} open · checking` : charges ? `${final} final · ${open} open` : "no Pix webhook yet");
   small("reconciled", charges ? `${c.matched || 0} matched · ${c.attention || 0} flagged` : "reconciled CSV");
@@ -480,9 +480,10 @@ $("#file").addEventListener("change", (e) => e.target.files[0] && load(e.target.
 drop.addEventListener("drop", (e) => e.dataTransfer.files[0] && load(e.dataTransfer.files[0]));
 
 $("#collect").addEventListener("click", async (e) => {
-  e.currentTarget.disabled = true;
+  const b = e.currentTarget; // null once the handler awaits
+  b.disabled = true;
   try { await post("api/collect"); } catch (err) { toast(err.message, "bad"); }
-  e.currentTarget.disabled = false;
+  b.disabled = false;
 });
 $("#crash").addEventListener("click", async () => {
   try {
