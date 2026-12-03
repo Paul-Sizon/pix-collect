@@ -1,0 +1,6 @@
+out/
+.git/
+docs/
+*.test
+.env
+certs/

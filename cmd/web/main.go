@@ -7,6 +7,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"log"
@@ -29,7 +31,13 @@ func main() {
 
 	secret := os.Getenv("PIXCOLLECT_HOOK_SECRET")
 	if secret == "" {
-		secret = "dev-secret"
+		// The kit and the receiver live in this process, so a random secret
+		// per run works and nobody can sign events with a known default.
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			cli.Fatal(err)
+		}
+		secret = hex.EncodeToString(b)
 	}
 	srv, err := web.New(web.Config{
 		Addr: *addr, SampleCSV: *sample, Fixtures: *fixtures, OutDir: *out,
