@@ -29,6 +29,8 @@ make check           # lint + every test under the race detector
 
 In the dashboard: load the sample export and create the charges. Open any invoice to see the WhatsApp or email message the payer got, then play the payer and the bank. Try **Lose local state** (nothing gets charged twice) and **Send a forged event** (the receiver rejects it).
 
+Each visitor gets their own isolated session (a signed cookie), so one hosted instance can be shared: people never see or reset each other's runs. Idle sessions are dropped after 30 minutes, and at most 200 are kept (`-session-ttl`, `-max-sessions`).
+
 Step by step, the way you'd run it for a customer:
 
 ```sh
@@ -98,7 +100,7 @@ make vuln    # govulncheck
 ```
 
 - **Whole flow:** a golden-file test runs the sample export through create, deliver, poll and reconcile, then compares the output with `testdata/invoices.reconciled.csv`. Regenerate it with `go test ./internal/kit -update`.
-- **Dashboard:** tests drive the dashboard over real HTTP. They load a file, collect, lose local state (all 7 charges come back through 409), reissue, verify webhook signatures, and reset while a run is still going.
+- **Dashboard:** tests drive the dashboard over real HTTP. They load a file, collect, lose local state (all 7 charges come back through 409), reissue, verify webhook signatures, and reset while a run is still going. Two browsers at once stay isolated, forged session cookies get a fresh session, and idle sessions expire and delete their files.
 - **Bug fixes:** each bug fixed in review has a regression test that fails on the old code.
 
 `govulncheck` reports issues in old Go standard libraries. Build with a current patch release of Go.

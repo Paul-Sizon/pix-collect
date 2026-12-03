@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -20,15 +21,21 @@ import (
 // live starts the dashboard on a real loopback port, because the event bus
 // and the forge button post to the server's own /hooks.
 type live struct {
-	t    *testing.T
-	srv  *Server
-	http *httptest.Server
-	hub  chan []byte
+	t      *testing.T
+	srv    *Server
+	sess   *session // the session this client's cookie points at
+	http   *httptest.Server
+	client *http.Client
+	hub    chan []byte
 }
 
 func start(t *testing.T) *live { return startWith(t, true) }
 
-func startWith(t *testing.T, fast bool) *live {
+func startWith(t *testing.T, fast bool) *live { return startCfg(t, fast, 0) }
+
+func startWithMax(t *testing.T, maxSessions int) *live { return startCfg(t, true, maxSessions) }
+
+func startCfg(t *testing.T, fast bool, maxSessions int) *live {
 	t.Helper()
 	ts := httptest.NewUnstartedServer(nil)
 	s, err := New(Config{
@@ -39,19 +46,48 @@ func startWith(t *testing.T, fast bool) *live {
 		HookSecret: "test-secret",
 		Interval:   15 * time.Millisecond,
 		Fast:       fast,
+
+		MaxSessions: maxSessions,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts.Config.Handler = s.Handler()
 	ts.Start()
-	hub, leave := s.hub.join()
 	t.Cleanup(func() {
-		leave()
-		s.reset() // stops polling and closes the bus
+		s.Close() // stops polling and closes every bus
 		ts.Close()
 	})
-	return &live{t: t, srv: s, http: ts, hub: hub}
+	l := &live{t: t, srv: s, http: ts, client: visitor(t, ts)}
+	l.state() // creates this client's session
+	l.sess = l.srv.only()
+	hub, leave := l.sess.hub.join()
+	t.Cleanup(leave)
+	l.hub = hub
+	return l
+}
+
+// visitor is a browser: a client with its own cookie jar.
+func visitor(t *testing.T, ts *httptest.Server) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Transport: ts.Client().Transport, Jar: jar}
+}
+
+// only returns the single session a test has created.
+func (s *Server) only() *session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.sessions) != 1 {
+		panic(fmt.Sprintf("%d sessions, want 1", len(s.sessions)))
+	}
+	for _, ss := range s.sessions {
+		return ss
+	}
+	return nil
 }
 
 func (l *live) do(method, path string, body io.Reader, contentType string) *http.Response {
@@ -63,7 +99,7 @@ func (l *live) do(method, path string, body io.Reader, contentType string) *http
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	resp, err := l.http.Client().Do(req)
+	resp, err := l.client.Do(req)
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -250,7 +286,7 @@ func TestHookVerifiesSignatures(t *testing.T) {
 		return "t=" + ts + ",v1=" + events.Sign([]byte(secret), ts, body)
 	}
 	send := func(header string) int {
-		req, _ := http.NewRequest(http.MethodPost, l.http.URL+"/hooks", bytes.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPost, l.http.URL+"/hooks/"+l.sess.id, bytes.NewReader(body))
 		req.Header.Set(events.SignatureHeader, header)
 		resp, err := l.http.Client().Do(req)
 		if err != nil {

@@ -22,6 +22,7 @@ func TestLoadSampleThenState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(srv.Close)
 	h := srv.Handler()
 
 	rec := httptest.NewRecorder()

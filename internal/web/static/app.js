@@ -49,6 +49,8 @@ function refresh() {
 
 // ---------- live stream
 
+let dropped = false; // the stream broke; resync once it is back
+
 function connect() {
   const es = new EventSource("api/stream");
   es.onmessage = (m) => {
@@ -60,7 +62,10 @@ function connect() {
       case "event": case "api": case "hook": addFeed(item); break;
     }
   };
-  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+  // A session that timed out ends the stream; on reconnect the server has a
+  // fresh one, so pull its state instead of showing the old screen.
+  es.onopen = () => { if (dropped) refresh(); dropped = false; };
+  es.onerror = () => { es.close(); dropped = true; setTimeout(connect, 1500); };
 }
 
 // ---------- render

@@ -1,6 +1,9 @@
 // Command web serves the live dashboard on the mock API.
 //
 //	go run ./cmd/web            # http://localhost:8080
+//
+// Every visitor gets an isolated session (signed cookie), so one instance
+// can be shared publicly.
 package main
 
 import (
@@ -20,6 +23,8 @@ func main() {
 	fixtures := flag.String("fixtures", "testdata/fixtures/scenarios.json", "mock timelines")
 	out := flag.String("out", "out/web", "where delivery files and events are written")
 	interval := flag.Duration("interval", 1400*time.Millisecond, "poll interval")
+	ttl := flag.Duration("session-ttl", 30*time.Minute, "drop a visitor's session after this much inactivity")
+	maxSessions := flag.Int("max-sessions", 200, "most visitor sessions kept at once")
 	flag.Parse()
 
 	secret := os.Getenv("PIXCOLLECT_HOOK_SECRET")
@@ -29,12 +34,15 @@ func main() {
 	srv, err := web.New(web.Config{
 		Addr: *addr, SampleCSV: *sample, Fixtures: *fixtures, OutDir: *out,
 		HookSecret: secret, Interval: *interval,
+		SessionTTL: *ttl, MaxSessions: *maxSessions,
 	})
 	if err != nil {
 		cli.Fatal(err)
 	}
 	fmt.Printf("%s http://%s %s\n", cli.Bold("pix-collect dashboard on"), *addr, cli.Dim("(mock API, sample data)"))
-	if err := cli.Serve(*addr, srv.Handler()); err != nil {
+	err = cli.Serve(*addr, srv.Handler())
+	srv.Close() // stop every session and delete its files
+	if err != nil {
 		log.Fatal(err)
 	}
 }

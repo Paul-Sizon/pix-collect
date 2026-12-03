@@ -1,6 +1,7 @@
 // Package web serves the live dashboard: the same kit, driven against the
 // in-process mock, with every API call, kit event and webhook delivery
-// streamed to the browser.
+// streamed to the browser. Each visitor gets an isolated session, so a
+// public deployment can be shared by many people at once.
 package web
 
 import (
@@ -12,12 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Paul-Sizon/pix-collect/internal/brcode"
@@ -42,6 +43,9 @@ type Config struct {
 	HookSecret string
 	Interval   time.Duration
 	Fast       bool // no pacing between steps (tests)
+
+	SessionTTL  time.Duration // idle time before a visitor's session is dropped (default 30m)
+	MaxSessions int           // most sessions kept at once; the least recently used goes first (default 200)
 }
 
 // maxUpload caps an uploaded invoice CSV.
@@ -55,11 +59,15 @@ func (c Config) pace(d time.Duration) time.Duration {
 	return d
 }
 
-func (s *Server) hookURL() string { return "http://" + s.cfg.Addr + "/hooks" }
+func (s *session) hookURL() string { return "http://" + s.cfg.Addr + "/hooks/" + s.id }
 
-type Server struct {
-	cfg Config
-	hub *hub
+// session is one visitor's demo: its own mock API, kit, event bus, feed and
+// output folder. Nothing in it is shared with another visitor.
+type session struct {
+	id   string
+	cfg  Config // OutDir points at this session's own folder
+	hub  *hub
+	seen atomic.Int64 // unix nanos of the last request, for expiry
 
 	op sync.Mutex // serializes kit operations (actions and poll rounds)
 
@@ -73,52 +81,44 @@ type Server struct {
 	deliveries map[string]deliver.Delivery
 	feed       []any // recent events, api calls and webhook receipts, for late joiners
 	stage      string
-	gen        int // bumped by reset; background work from an older session stops
+	gen        int // bumped by reset and close; background work from an older session stops
 	autoplay   bool
 	polling    bool
 	pollStop   context.CancelFunc
 	scripts    map[string]jeeves.Script
 }
 
-func New(cfg Config) (*Server, error) {
-	scripts, err := jeeves.LoadScripts(cfg.Fixtures)
-	if err != nil {
-		return nil, err
-	}
-	s := &Server{cfg: cfg, hub: newHub(), scripts: scripts, autoplay: true}
+func newSession(cfg Config, scripts map[string]jeeves.Script, id string) *session {
+	cfg.OutDir = filepath.Join(cfg.OutDir, id)
+	s := &session{id: id, cfg: cfg, hub: newHub(), scripts: scripts, autoplay: true}
 	s.reset()
-	return s, nil
+	s.touch()
+	return s
 }
 
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	sub, _ := fs.Sub(static, "static")
-	files := http.FileServerFS(sub)
-	// Embedded files carry no modification time, so ask browsers to
-	// revalidate instead of guessing how long to cache them.
-	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		files.ServeHTTP(w, r)
-	}))
-	mux.HandleFunc("GET /api/state", s.handleState)
-	mux.HandleFunc("GET /api/stream", s.handleStream)
-	mux.HandleFunc("POST /api/load", s.handleLoad)
-	mux.HandleFunc("POST /api/collect", s.handleCollect)
-	mux.HandleFunc("POST /api/crash", s.handleCrash)
-	mux.HandleFunc("POST /api/reset", s.handleReset)
-	mux.HandleFunc("POST /api/autoplay", s.handleAutoplay)
-	mux.HandleFunc("POST /api/invoices/{number}/simulate", s.handleSimulate)
-	mux.HandleFunc("POST /api/invoices/{number}/reissue", s.handleReissue)
-	mux.HandleFunc("POST /api/forge", s.handleForge)
-	mux.HandleFunc("GET /api/qr/{number}", s.handleQR)
-	mux.HandleFunc("GET /api/sample-qr", handleSampleQR)
-	mux.HandleFunc("GET /api/files/{name}", s.handleFile)
-	mux.HandleFunc("POST /hooks", s.handleHook)
-	return mux
+func (s *session) touch()                          { s.seen.Store(time.Now().UnixNano()) }
+func (s *session) idle(at time.Time) time.Duration { return at.Sub(time.Unix(0, s.seen.Load())) }
+
+// close stops everything the session runs and deletes its files. Open
+// streams end, so browsers reconnect and get a fresh session.
+func (s *session) close() {
+	s.stopPolling()
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gen++
+	s.polling, s.pollStop = false, nil
+	if s.bus != nil {
+		_ = s.bus.Close()
+	}
+	_ = os.RemoveAll(s.cfg.OutDir)
+	s.hub.send(map[string]any{"kind": "toast", "tone": "bad", "text": "This demo session timed out, so it starts over."})
+	s.hub.close()
 }
 
 // reset starts over with a fresh mock API, store and bus.
-func (s *Server) reset() {
+func (s *session) reset() {
 	s.stopPolling()
 	s.op.Lock()
 	defer s.op.Unlock()
@@ -161,7 +161,7 @@ func (s *Server) reset() {
 }
 
 // push records a feed item and sends it to every browser.
-func (s *Server) push(item map[string]any) {
+func (s *session) push(item map[string]any) {
 	s.mu.Lock()
 	s.feed = append(s.feed, item)
 	if len(s.feed) > 300 {
@@ -171,26 +171,26 @@ func (s *Server) push(item map[string]any) {
 	s.hub.send(item)
 }
 
-func (s *Server) changed() { s.hub.send(map[string]any{"kind": "state"}) }
+func (s *session) changed() { s.hub.send(map[string]any{"kind": "state"}) }
 
-// session returns the current kit and mock. reset replaces both, so
+// current returns the session's kit and mock. reset replaces both, so
 // handlers take them once, under the lock, instead of reading s.kit directly.
-func (s *Server) session() (*kit.Kit, *jeeves.Mock) {
+func (s *session) current() (*kit.Kit, *jeeves.Mock) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.kit, s.mock
 }
 
 // live reports whether gen is still the current session.
-func (s *Server) live(gen int) bool {
+func (s *session) live(gen int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gen == gen
 }
 
 // record looks an invoice up in the current session's store.
-func (s *Server) record(number string) (store.Record, bool) {
-	k, _ := s.session()
+func (s *session) record(number string) (store.Record, bool) {
+	k, _ := s.current()
 	s.mu.Lock()
 	st := k.Store
 	s.mu.Unlock()
@@ -201,7 +201,7 @@ func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 // ---- actions
 
-func (s *Server) handleLoad(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleLoad(w http.ResponseWriter, r *http.Request) {
 	var data []byte
 	source := "sample"
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
@@ -241,7 +241,7 @@ func (s *Server) handleLoad(w http.ResponseWriter, r *http.Request) {
 	s.handleState(w, r)
 }
 
-func (s *Server) handleCollect(w http.ResponseWriter, _ *http.Request) {
+func (s *session) handleCollect(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	if s.stage != "ready" {
 		s.mu.Unlock()
@@ -280,7 +280,7 @@ func (s *Server) handleCollect(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-func (s *Server) remember(out []kit.Outcome) {
+func (s *session) remember(out []kit.Outcome) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, o := range out {
@@ -295,7 +295,7 @@ func (s *Server) remember(out []kit.Outcome) {
 
 // handleCrash throws away local state and reruns collect, to show the 409
 // path: the API already has every externalId, so nothing is charged twice.
-func (s *Server) handleCrash(w http.ResponseWriter, _ *http.Request) {
+func (s *session) handleCrash(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	if s.stage == "load" || s.stage == "ready" || s.stage == "collecting" {
 		s.mu.Unlock()
@@ -364,13 +364,13 @@ func find(recs []store.Record, number string) *store.Record {
 	return nil
 }
 
-func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleReset(w http.ResponseWriter, r *http.Request) {
 	s.reset()
 	s.changed()
 	s.handleState(w, r)
 }
 
-func (s *Server) handleAutoplay(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleAutoplay(w http.ResponseWriter, r *http.Request) {
 	var body struct{ On bool }
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpErr(w, err, http.StatusBadRequest)
@@ -388,7 +388,7 @@ func (s *Server) handleAutoplay(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleSimulate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Action string `json:"action"` // pay, underpay, review, reject, expire
 	}
@@ -401,7 +401,7 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, fmt.Errorf("unknown invoice"), 404)
 		return
 	}
-	_, mock := s.session()
+	_, mock := s.current()
 	var status jeeves.Status
 	var paid money.BRL
 	switch body.Action {
@@ -431,7 +431,7 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-func (s *Server) handleReissue(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleReissue(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Amount string `json:"amount"`
 	}
@@ -447,7 +447,7 @@ func (s *Server) handleReissue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	k, _ := s.session()
+	k, _ := s.current()
 	s.op.Lock()
 	o, err := k.Reissue(r.Context(), r.PathValue("number"), amt)
 	s.op.Unlock()
@@ -463,7 +463,7 @@ func (s *Server) handleReissue(w http.ResponseWriter, r *http.Request) {
 
 // handleForge sends an event with a bad signature to our own receiver, to
 // show it gets rejected.
-func (s *Server) handleForge(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleForge(w http.ResponseWriter, r *http.Request) {
 	body := []byte(`{"id":"evt_forged","type":"pix.charge.paid","invoiceNumber":"INV-2046","status":"paid","amount":640.00}`)
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, s.hookURL(), bytes.NewReader(body))
 	if err != nil {
@@ -482,7 +482,7 @@ func (s *Server) handleForge(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleHook is the customer side: verify, then accept.
-func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleHook(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		http.Error(w, "read error", http.StatusBadRequest)
@@ -506,7 +506,7 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 
 // ---- polling
 
-func (s *Server) startPolling() {
+func (s *session) startPolling() {
 	s.mu.Lock()
 	if s.polling {
 		s.mu.Unlock()
@@ -564,7 +564,7 @@ func (s *Server) startPolling() {
 	}()
 }
 
-func (s *Server) stopPolling() {
+func (s *session) stopPolling() {
 	s.mu.Lock()
 	if s.pollStop != nil {
 		s.pollStop()
@@ -615,7 +615,7 @@ type stateView struct {
 	Feed     []any                   `json:"feed"`
 }
 
-func (s *Server) snapshot() stateView {
+func (s *session) snapshot() stateView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := stateView{
@@ -677,18 +677,18 @@ func (s *Server) snapshot() stateView {
 	return v
 }
 
-func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
+func (s *session) handleState(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(s.snapshot())
 }
 
-func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleQR(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.record(r.PathValue("number"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	_, mock := s.session()
+	_, mock := s.current()
 	ch, ok := mock.Peek(rec.Charge.ID)
 	if !ok || ch.QRCodeImage == nil {
 		http.NotFound(w, r)
@@ -730,7 +730,7 @@ func handleSampleQR(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(img)
 }
 
-func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleFile(w http.ResponseWriter, r *http.Request) {
 	rows := s.snapshot().Rows
 	var buf bytes.Buffer
 	var err error
@@ -761,7 +761,7 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
+func (s *session) handleStream(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		httpErr(w, fmt.Errorf("streaming unsupported"), 500)
@@ -783,8 +783,12 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-keepalive.C:
+			s.touch() // an open dashboard counts as activity
 			_, err = fmt.Fprint(w, ": ping\n\n")
-		case msg := <-ch:
+		case msg, ok := <-ch:
+			if !ok {
+				return // session closed; the browser reconnects to a new one
+			}
 			_, err = fmt.Fprintf(w, "data: %s\n\n", msg)
 		}
 		if err != nil {
@@ -815,6 +819,7 @@ func httpErr(w http.ResponseWriter, err error, code int) {
 type hub struct {
 	mu      sync.Mutex
 	clients map[chan []byte]struct{}
+	closed  bool
 }
 
 func newHub() *hub { return &hub{clients: map[chan []byte]struct{}{}} }
@@ -822,7 +827,11 @@ func newHub() *hub { return &hub{clients: map[chan []byte]struct{}{}} }
 func (h *hub) join() (chan []byte, func()) {
 	ch := make(chan []byte, 256)
 	h.mu.Lock()
-	h.clients[ch] = struct{}{}
+	if h.closed {
+		close(ch)
+	} else {
+		h.clients[ch] = struct{}{}
+	}
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
@@ -843,5 +852,16 @@ func (h *hub) send(v any) {
 		case ch <- data:
 		default:
 		}
+	}
+}
+
+// close ends every stream, after delivering what was already queued.
+func (h *hub) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	for ch := range h.clients {
+		close(ch)
+		delete(h.clients, ch)
 	}
 }
