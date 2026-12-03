@@ -1,0 +1,11 @@
+# Render blueprint: the dashboard on the free plan, built from the Dockerfile.
+services:
+  - type: web
+    name: pix-collect
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/sample-qr
+    envVars:
+      - key: PORT
+        value: "8080"
